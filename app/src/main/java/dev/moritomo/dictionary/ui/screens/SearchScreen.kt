@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.moritomo.dictionary.domain.model.EntrySummary
 import dev.moritomo.dictionary.domain.model.DictionaryEntry
@@ -241,20 +242,21 @@ private fun AiSearchResultCard(entry: DictionaryEntry, onClick: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                entry.headword,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (entry.reading.isNotBlank()) {
                 Text(
-                    entry.headword,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    entry.reading,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                if (entry.reading.isNotBlank()) {
-                    Spacer(Modifier.size(10.dp))
-                    Text(
-                        entry.reading,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                }
             }
             entry.senses.firstOrNull()?.let {
                 Spacer(Modifier.height(6.dp))
@@ -292,17 +294,17 @@ private fun AiSearchResultCard(entry: DictionaryEntry, onClick: () -> Unit) {
 private fun SearchResultCard(result: EntrySummary, onClick: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     result.headword,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.size(10.dp))
-                Text(
-                    result.reading,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 if (result.isCommon) {
                     Spacer(Modifier.size(8.dp))
@@ -313,6 +315,15 @@ private fun SearchResultCard(result: EntrySummary, onClick: () -> Unit) {
                     )
                 }
             }
+            if (result.reading.isNotBlank()) {
+                Text(
+                    result.reading,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (result.preview.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -320,6 +331,7 @@ private fun SearchResultCard(result: EntrySummary, onClick: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
