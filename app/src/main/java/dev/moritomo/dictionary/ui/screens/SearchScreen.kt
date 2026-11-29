@@ -58,9 +58,8 @@ fun SearchScreen(
     onOpenEntry: (String) -> Unit,
 ) {
     val recent by viewModel.recentSearches.collectAsState()
-    val focusManager = LocalFocusManager.current
 
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             Text(
                 text = "MoriTomo",
@@ -162,56 +161,61 @@ fun SearchScreen(
             }
         }
 
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
-            shadowElevation = 8.dp,
+    }
+}
+
+@Composable
+fun SearchBottomBar(viewModel: MainViewModel) {
+    val focusManager = LocalFocusManager.current
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 4.dp,
+        shadowElevation = 8.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            FilledTonalIconButton(
+                onClick = viewModel::runAiSearch,
+                enabled = viewModel.searchQuery.isNotBlank() && !viewModel.isAiSearchLoading,
+                modifier = Modifier.size(52.dp),
             ) {
-                FilledTonalIconButton(
-                    onClick = viewModel::runAiSearch,
-                    enabled = viewModel.searchQuery.isNotBlank() && !viewModel.isAiSearchLoading,
-                    modifier = Modifier.size(52.dp),
-                ) {
-                    if (viewModel.isAiSearchLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Icon(
-                            Icons.Default.AutoAwesome,
-                            contentDescription = "AI 查询",
-                        )
-                    }
+                if (viewModel.isAiSearchLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.AutoAwesome,
+                        contentDescription = "AI 查询",
+                    )
                 }
-                Spacer(Modifier.size(8.dp))
-                OutlinedTextField(
-                    value = viewModel.searchQuery,
-                    onValueChange = viewModel::updateSearchQuery,
-                    modifier = Modifier.weight(1f),
-                    label = { Text("查日语词、读音或变形") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (viewModel.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                                Icon(Icons.Default.Clear, contentDescription = "清空")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            focusManager.clearFocus()
-                            viewModel.submitSearch()
-                        },
-                    ),
-                )
             }
+            Spacer(Modifier.size(8.dp))
+            OutlinedTextField(
+                value = viewModel.searchQuery,
+                onValueChange = viewModel::updateSearchQuery,
+                modifier = Modifier.weight(1f),
+                label = { Text("查日语词、读音或变形") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (viewModel.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                            Icon(Icons.Default.Clear, contentDescription = "清空")
+                        }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        focusManager.clearFocus()
+                        viewModel.submitSearch()
+                    },
+                ),
+            )
         }
     }
 }

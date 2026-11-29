@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- 将底部搜索栏提升为 Scaffold 的正式 bottomBar，使 Snackbar 自动显示在搜索栏上方。
+- 键盘弹出时隐藏底部导航，只保留搜索栏，并使用单一 IME 内边距。
+- 修复 Snackbar/Toast 遮挡搜索框的问题。
+
 ## 0.4.0
 
 - 从 Wiktionary 日语章节提取“語源 / 由来 / Etymology”内容，共 832 条。

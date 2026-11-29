@@ -1,12 +1,14 @@
 package dev.moritomo.dictionary.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Search
@@ -34,6 +36,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.moritomo.dictionary.ui.screens.EntryDetailScreen
 import dev.moritomo.dictionary.ui.screens.SearchScreen
+import dev.moritomo.dictionary.ui.screens.SearchBottomBar
 import dev.moritomo.dictionary.ui.screens.SettingsScreen
 import dev.moritomo.dictionary.ui.screens.VocabularyDetailScreen
 import dev.moritomo.dictionary.ui.screens.VocabularyScreen
@@ -56,7 +59,8 @@ fun MoriTomoApp(viewModel: MainViewModel) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route.orEmpty()
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val showBottomBar = route in destinations.map { it.route } && !imeVisible
+    val showNavigationBar = route in destinations.map { it.route } && !imeVisible
+    val showSearchBar = route == "search"
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel.message) {
@@ -70,23 +74,30 @@ fun MoriTomoApp(viewModel: MainViewModel) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (showBottomBar) {
-                NavigationBar {
-                    destinations.forEach { destination ->
-                        NavigationBarItem(
-                            selected = route == destination.route,
-                            onClick = {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(destination.icon, contentDescription = destination.label) },
-                            label = { Text(destination.label) },
-                        )
+            if (showSearchBar || showNavigationBar) {
+                Column(modifier = if (imeVisible) Modifier.imePadding() else Modifier) {
+                    if (showSearchBar) {
+                        SearchBottomBar(viewModel)
+                    }
+                    if (showNavigationBar) {
+                        NavigationBar {
+                            destinations.forEach { destination ->
+                                NavigationBarItem(
+                                    selected = route == destination.route,
+                                    onClick = {
+                                        navController.navigate(destination.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    icon = { Icon(destination.icon, contentDescription = destination.label) },
+                                    label = { Text(destination.label) },
+                                )
+                            }
+                        }
                     }
                 }
             }
