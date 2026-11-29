@@ -17,6 +17,7 @@ import dev.moritomo.dictionary.data.settings.LlmConfig
 import dev.moritomo.dictionary.data.settings.SettingsRepository
 import dev.moritomo.dictionary.domain.model.DictionaryEntry
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -140,6 +141,8 @@ class AiRepository(
                     ?: throw AiException("模型没有返回可显示的内容")
             }
         } catch (error: AiException) {
+            throw error
+        } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             throw AiException(friendlyError(error), error)

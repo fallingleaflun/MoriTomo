@@ -9,6 +9,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,6 +95,8 @@ class PackManager(
                 temp.renameTo(seedFile)
             }
             setReady(openInstalled(seedFile, isSeed = true))
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Throwable) {
             state.value = PackState.Failed(error.message ?: "无法加载词典包")
         }
@@ -121,6 +124,8 @@ class PackManager(
             check(databaseTemp.renameTo(target)) { "无法安装内置完整词典" }
             cleanOldPacks(target)
             InstalledPack(info, target)
+        } catch (error: CancellationException) {
+            throw error
         } catch (_: Throwable) {
             null
         } finally {
@@ -138,6 +143,8 @@ class PackManager(
                 copyPossiblyGzip(input, temp)
             }
             installPrepared(temp)
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Throwable) {
             temp.delete()
             state.value = restoreOrFailed(error.message ?: "词典包导入失败")
@@ -172,6 +179,8 @@ class PackManager(
                 temp.delete()
                 if (databaseTemp.exists()) databaseTemp.delete()
             }
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Throwable) {
             temp.delete()
             state.value = restoreOrFailed(error.message ?: "词典包下载失败")

@@ -19,6 +19,7 @@ import dev.moritomo.dictionary.domain.model.EntrySummary
 import dev.moritomo.dictionary.domain.model.KanjiInfo
 import dev.moritomo.dictionary.domain.model.VocabularyRecord
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,20 +63,28 @@ class MainViewModel(
         private set
 
     private var searchJob: Job? = null
+    private var searchGeneration = 0
 
     fun updateSearchQuery(value: String) {
         searchQuery = value
         aiSearchEntry = null
+        val generation = ++searchGeneration
         searchJob?.cancel()
+        if (value.trim().isEmpty()) {
+            searchResults = emptyList()
+            isSearching = false
+            return
+        }
         searchJob = viewModelScope.launch {
             delay(220)
-            performSearch(value)
+            performSearch(value, generation)
         }
     }
 
     fun submitSearch() {
+        val generation = ++searchGeneration
         searchJob?.cancel()
-        viewModelScope.launch { performSearch(searchQuery) }
+        searchJob = viewModelScope.launch { performSearch(searchQuery, generation) }
     }
 
     fun useRecentQuery(query: String) {
@@ -105,6 +114,8 @@ class MainViewModel(
                 selectedEntry = container.dictionaryRepository.getEntry(id)
                 selectedKanji = loadKanji(selectedEntry?.headword.orEmpty())
                 container.vocabularyRepository.recordSearch(searchQuery)
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 message = error.message ?: "无法加载词条"
             } finally {
@@ -121,6 +132,8 @@ class MainViewModel(
                 container.vocabularyRepository.addFromEntry(entry)
                 container.syncScheduler.syncSoon()
                 message = "已加入生词本"
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 message = error.message ?: "加入生词本失败"
             } finally {
@@ -140,6 +153,8 @@ class MainViewModel(
             isAiSearchLoading = true
             try {
                 aiSearchEntry = container.aiRepository.explain(query = query).entry
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 message = error.message ?: "AI 查询失败"
             } finally {
@@ -150,7 +165,7 @@ class MainViewModel(
 
     fun updateVocabulary(id: String, note: String, tags: List<String>) {
         viewModelScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 container.vocabularyRepository.updateNote(id, note)
                 container.vocabularyRepository.updateTags(id, tags)
                 container.syncScheduler.syncSoon()
@@ -164,7 +179,7 @@ class MainViewModel(
 
     fun deleteVocabulary(id: String) {
         viewModelScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 container.vocabularyRepository.delete(id)
                 container.syncScheduler.syncSoon()
             }.onSuccess {
@@ -184,7 +199,7 @@ class MainViewModel(
 
     fun saveLlm(config: LlmConfig) {
         viewModelScope.launch {
-            runCatching { container.settingsRepository.saveLlmConfig(config) }
+            runCatchingCancellable { container.settingsRepository.saveLlmConfig(config) }
                 .onSuccess { message = "AI 配置已保存" }
                 .onFailure { message = it.message ?: "保存 AI 配置失败" }
         }
@@ -199,6 +214,8 @@ class MainViewModel(
                 container.settingsRepository.saveLlmConfig(effective)
                 val response = container.aiRepository.testConnection(effective)
                 message = "连接成功：${response.take(80)}"
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 message = error.message ?: "连接测试失败"
             } finally {
@@ -209,7 +226,7 @@ class MainViewModel(
 
     fun saveGitHub(config: GitHubConfig) {
         viewModelScope.launch {
-            runCatching { container.settingsRepository.saveGitHubConfig(config) }
+            runCatchingCancellable { container.settingsRepository.saveGitHubConfig(config) }
                 .onSuccess {
                     container.syncScheduler.schedulePeriodic()
                     message = "GitHub 配置已保存"
@@ -235,6 +252,10 @@ class MainViewModel(
             try {
                 container.packManager.importFromUri(uri)
                 message = "词典包安装完成"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 message = error.message ?: "词典包安装失败"
             } finally {
@@ -250,6 +271,8 @@ class MainViewModel(
                 container.settingsRepository.saveCatalogUrl(catalogUrl)
                 container.packManager.installFromCatalog(catalogUrl)
                 message = "词典包下载并安装完成"
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 message = error.message ?: "词典包下载失败"
             } finally {
@@ -264,6 +287,8 @@ class MainViewModel(
             try {
                 val result = container.yomitanImporter.import(uri)
                 message = "已导入《${result.title}》：${result.entryCount} 个词条"
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 message = error.message ?: "Yomitan 词典导入失败"
             } finally {
@@ -303,6 +328,8 @@ class MainViewModel(
                         ?: error("无法创建导出文件")
                 }
                 message = "已导出 $count 个生词"
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 message = error.message ?: "生词本导出失败"
             } finally {
@@ -324,6 +351,8 @@ class MainViewModel(
                 val count = container.vocabularyRepository.importJson(raw)
                 container.syncScheduler.syncSoon()
                 message = "已导入 $count 个生词"
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 message = error.message ?: "生词本导入失败"
             } finally {
@@ -332,7 +361,8 @@ class MainViewModel(
         }
     }
 
-    private suspend fun performSearch(rawQuery: String) {
+    private suspend fun performSearch(rawQuery: String, generation: Int) {
+        if (generation != searchGeneration) return
         val query = rawQuery.trim()
         if (query.isEmpty()) {
             searchResults = emptyList()
@@ -341,11 +371,14 @@ class MainViewModel(
         }
         isSearching = true
         try {
-            searchResults = container.dictionaryRepository.search(query)
+            val results = container.dictionaryRepository.search(query)
+            if (generation == searchGeneration) searchResults = results
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Throwable) {
-            message = error.message ?: "搜索失败"
+            if (generation == searchGeneration) message = error.message ?: "搜索失败"
         } finally {
-            isSearching = false
+            if (generation == searchGeneration) isSearching = false
         }
     }
 
@@ -354,6 +387,15 @@ class MainViewModel(
             container.dictionaryRepository.getKanji(character.toString())
                 ?.let { character.toString() to it }
         }.toMap()
+
+    private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
 
     companion object {
         fun factory(application: MoriTomoApplication): ViewModelProvider.Factory =
