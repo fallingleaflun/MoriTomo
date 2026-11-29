@@ -2,6 +2,7 @@ package dev.moritomo.dictionary.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
@@ -26,11 +28,13 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,7 +59,7 @@ fun SearchScreen(
     val recent by viewModel.recentSearches.collectAsState()
     val focusManager = LocalFocusManager.current
 
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             Text(
                 text = "MoriTomo",
@@ -68,129 +72,143 @@ fun SearchScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = viewModel.searchQuery,
-                onValueChange = viewModel::updateSearchQuery,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("查日语词、读音或变形") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (viewModel.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                            Icon(Icons.Default.Clear, contentDescription = "清空")
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            when {
+                viewModel.isSearching -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        CircularProgressIndicator()
+                        Spacer(Modifier.height(12.dp))
+                        Text("正在检索词典…")
+                    }
+                }
+                viewModel.aiSearchEntry != null || viewModel.searchResults.isNotEmpty() -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        viewModel.aiSearchEntry?.let { aiEntry ->
+                            item(key = "ai-heading") {
+                                Text(
+                                    "AI 查询结果",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                )
+                            }
+                            item(key = "ai-result") {
+                                AiSearchResultCard(aiEntry) { onOpenEntry(aiEntry.id) }
+                            }
+                        }
+                        if (viewModel.searchResults.isNotEmpty()) {
+                            item {
+                                Text(
+                                    "词典结果 · ${viewModel.searchResults.size}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        items(viewModel.searchResults, key = { it.id }) { result ->
+                            SearchResultCard(result) { onOpenEntry(result.id) }
                         }
                     }
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = {
-                        focusManager.clearFocus()
-                        viewModel.submitSearch()
-                    },
-                ),
-            )
-            Spacer(Modifier.height(10.dp))
-            FilledTonalButton(
-                onClick = viewModel::runAiSearch,
-                enabled = viewModel.searchQuery.isNotBlank() && !viewModel.isAiSearchLoading,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (viewModel.isAiSearchLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
                 }
-                Spacer(Modifier.size(8.dp))
-                Text(if (viewModel.isAiSearchLoading) "AI 查询中…" else "AI 查询")
+                viewModel.searchQuery.isNotBlank() -> {
+                    EmptySearch(
+                        title = "没有找到词条",
+                        detail = "可以尝试辞书形、读音，或在设置中安装完整词典包。",
+                    )
+                }
+                recent.isNotEmpty() -> {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("最近查询", style = MaterialTheme.typography.titleMedium)
+                            TextButton(onClick = viewModel::clearSearchHistory) { Text("清空") }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            recent.forEach { query ->
+                                AssistChip(
+                                    onClick = { viewModel.useRecentQuery(query) },
+                                    label = { Text(query) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.History,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    EmptySearch(
+                        title = "从一个词开始",
+                        detail = "例如：食べる、美しい、日本語、ことば",
+                    )
+                }
             }
         }
 
-        when {
-            viewModel.isSearching -> {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp,
+            shadowElevation = 8.dp,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilledTonalIconButton(
+                    onClick = viewModel::runAiSearch,
+                    enabled = viewModel.searchQuery.isNotBlank() && !viewModel.isAiSearchLoading,
+                    modifier = Modifier.size(52.dp),
                 ) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(12.dp))
-                    Text("正在检索词典…")
-                }
-            }
-            viewModel.aiSearchEntry != null || viewModel.searchResults.isNotEmpty() -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    viewModel.aiSearchEntry?.let { aiEntry ->
-                        item(key = "ai-heading") {
-                            Text(
-                                "AI 查询结果",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.secondary,
-                            )
-                        }
-                        item(key = "ai-result") {
-                            AiSearchResultCard(aiEntry) { onOpenEntry(aiEntry.id) }
-                        }
-                    }
-                    if (viewModel.searchResults.isNotEmpty()) {
-                        item {
-                            Text(
-                                "词典结果 · ${viewModel.searchResults.size}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    items(viewModel.searchResults, key = { it.id }) { result ->
-                        SearchResultCard(result) { onOpenEntry(result.id) }
+                    if (viewModel.isAiSearchLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = "AI 查询",
+                        )
                     }
                 }
-            }
-            viewModel.searchQuery.isNotBlank() -> {
-                EmptySearch(
-                    title = "没有找到词条",
-                    detail = "可以尝试辞书形、读音，或在设置中安装完整词典包。",
-                )
-            }
-            recent.isNotEmpty() -> {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("最近查询", style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = viewModel::clearSearchHistory) { Text("清空") }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        recent.forEach { query ->
-                            AssistChip(
-                                onClick = { viewModel.useRecentQuery(query) },
-                                label = { Text(query) },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.History,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                            )
+                Spacer(Modifier.size(8.dp))
+                OutlinedTextField(
+                    value = viewModel.searchQuery,
+                    onValueChange = viewModel::updateSearchQuery,
+                    modifier = Modifier.weight(1f),
+                    label = { Text("查日语词、读音或变形") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (viewModel.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                                Icon(Icons.Default.Clear, contentDescription = "清空")
+                            }
                         }
-                    }
-                }
-            }
-            else -> {
-                EmptySearch(
-                    title = "从一个词开始",
-                    detail = "例如：食べる、美しい、日本語、ことば",
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            focusManager.clearFocus()
+                            viewModel.submitSearch()
+                        },
+                    ),
                 )
             }
         }
