@@ -19,6 +19,7 @@ data class LlmConfig(
     val apiKey: String,
     val headersJson: String,
     val systemPrompt: String,
+    val reasoningEffort: String = "",
 ) {
     val isConfigured: Boolean
         get() = baseUrl.isNotBlank() && model.isNotBlank()
@@ -38,6 +39,7 @@ data class AppSettings(
     val llmBaseUrl: String,
     val llmModel: String,
     val llmSystemPrompt: String,
+    val llmReasoningEffort: String,
     val llmHeadersJson: String,
     val llmHasKey: Boolean,
     val githubOwner: String,
@@ -56,6 +58,7 @@ class SettingsRepository(
             llmBaseUrl = preferences[LLM_BASE_URL].orEmpty(),
             llmModel = preferences[LLM_MODEL].orEmpty(),
             llmSystemPrompt = preferences[LLM_SYSTEM_PROMPT].orEmpty(),
+            llmReasoningEffort = preferences[LLM_REASONING_EFFORT].orEmpty(),
             llmHeadersJson = preferences[LLM_HEADERS].orEmpty(),
             llmHasKey = !preferences[LLM_KEY].isNullOrBlank(),
             githubOwner = preferences[GITHUB_OWNER].orEmpty(),
@@ -75,6 +78,7 @@ class SettingsRepository(
             apiKey = encryptedKey?.let(secretStore::decrypt).orEmpty(),
             headersJson = preferences[LLM_HEADERS].orEmpty(),
             systemPrompt = preferences[LLM_SYSTEM_PROMPT].orEmpty(),
+            reasoningEffort = preferences[LLM_REASONING_EFFORT].orEmpty(),
         )
     }
 
@@ -83,6 +87,7 @@ class SettingsRepository(
             preferences[LLM_BASE_URL] = normalizeBaseUrl(config.baseUrl)
             preferences[LLM_MODEL] = config.model.trim()
             preferences[LLM_SYSTEM_PROMPT] = config.systemPrompt.trim()
+            preferences[LLM_REASONING_EFFORT] = config.reasoningEffort.trim().take(64)
             preferences[LLM_HEADERS] = config.headersJson.trim()
             if (config.apiKey.isNotBlank()) {
                 preferences[LLM_KEY] = secretStore.encrypt(config.apiKey.trim())
@@ -144,6 +149,7 @@ class SettingsRepository(
         val LLM_KEY = stringPreferencesKey("llm_key_cipher")
         val LLM_HEADERS = stringPreferencesKey("llm_headers")
         val LLM_SYSTEM_PROMPT = stringPreferencesKey("llm_system_prompt")
+        val LLM_REASONING_EFFORT = stringPreferencesKey("llm_reasoning_effort")
         val GITHUB_OWNER = stringPreferencesKey("github_owner")
         val GITHUB_REPO = stringPreferencesKey("github_repo")
         val GITHUB_BRANCH = stringPreferencesKey("github_branch")

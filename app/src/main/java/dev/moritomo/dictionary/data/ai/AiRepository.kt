@@ -3,6 +3,7 @@ package dev.moritomo.dictionary.data.ai
 import com.aallam.openai.api.chat.ChatCompletionRequest
 import com.aallam.openai.api.chat.ChatMessage
 import com.aallam.openai.api.chat.ChatRole
+import com.aallam.openai.api.chat.Effort
 import com.aallam.openai.api.http.Timeout
 import com.aallam.openai.api.logging.LogLevel
 import com.aallam.openai.api.model.ModelId
@@ -45,6 +46,7 @@ class AiRepository(
                     PROMPT_VERSION,
                     config.baseUrl,
                     config.model,
+                    config.reasoningEffort,
                     cleanQuery,
                     entry?.id.orEmpty(),
                     prompt.localContext,
@@ -132,6 +134,10 @@ class AiRepository(
                             ChatMessage(role = ChatRole.System, content = system),
                             ChatMessage(role = ChatRole.User, content = user),
                         ),
+                        reasoningEffort = config.reasoningEffort
+                            .trim()
+                            .takeIf { it.isNotEmpty() }
+                            ?.let(::Effort),
                         temperature = 0.35,
                         maxTokens = maxTokens,
                     ),

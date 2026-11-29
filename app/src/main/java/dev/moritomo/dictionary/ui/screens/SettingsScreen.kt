@@ -85,6 +85,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
     var llmKey by remember { mutableStateOf("") }
     var llmHeaders by remember { mutableStateOf("") }
     var llmSystemPrompt by remember { mutableStateOf("") }
+    var llmReasoningEffort by remember { mutableStateOf("") }
     var githubOwner by remember { mutableStateOf("") }
     var githubRepo by remember { mutableStateOf("") }
     var githubBranch by remember { mutableStateOf("main") }
@@ -99,6 +100,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
             llmModel = value.llmModel
             llmHeaders = value.llmHeadersJson
             llmSystemPrompt = value.llmSystemPrompt
+            llmReasoningEffort = value.llmReasoningEffort
             githubOwner = value.githubOwner
             githubRepo = value.githubRepo
             githubBranch = value.githubBranch
@@ -220,6 +222,18 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = llmReasoningEffort,
+                        onValueChange = { llmReasoningEffort = it.take(64) },
+                        label = { Text("思考强度 / reasoning_effort（可选）") },
+                        placeholder = { Text("low / medium / high / 自定义值") },
+                        supportingText = {
+                            Text("留空则不发送；服务商不支持的取值可能直接报错，由用户自行负责。")
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
@@ -231,6 +245,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                         apiKey = llmKey,
                                         headersJson = llmHeaders,
                                         systemPrompt = llmSystemPrompt,
+                                        reasoningEffort = llmReasoningEffort,
                                     ),
                                 )
                             },
@@ -245,6 +260,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                         apiKey = llmKey,
                                         headersJson = llmHeaders,
                                         systemPrompt = llmSystemPrompt,
+                                        reasoningEffort = llmReasoningEffort,
                                     ),
                                 )
                             },
