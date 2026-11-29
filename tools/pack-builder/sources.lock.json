@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-29",
+  "sources": {
+    "wordnet": {
+      "name": "Japanese WordNet",
+      "version": "2.1",
+      "url": "https://github.com/bond-lab/wnja/releases/download/v2.1/wnja-2.1.tar.xz",
+      "sha256": "e6f141db243a78c729f5ef29a0dd2bdf434087dae170ad49b01034f19d9ff584",
+      "license": "WordNet-style permissive license; copyright NICT and contributors"
+    },
+    "jmdict": {
+      "name": "jmdict-simplified",
+      "version": "3.6.2+20261123231529",
+      "url": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261123231529/jmdict-eng-3.6.2%2B20261123231529.json.zip",
+      "sha256": "71e439b717cebf44b418d4145896afc8706fefb6bff922e3770010918ca5a8fe",
+      "license": "CC BY-SA 4.0"
+    },
+    "kanjidic2": {
+      "name": "jmdict-simplified KANJIDIC2",
+      "version": "3.6.2+20261123231529",
+      "url": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261123231529/kanjidic2-en-3.6.2%2B20261123231529.json.zip",
+      "sha256": "3f23a41a98730d5202fe0e25b4622d8b2ffdd6d8ad31a991d3540387d59f142d",
+      "license": "CC BY-SA 4.0"
+    }
+  }
+}
+

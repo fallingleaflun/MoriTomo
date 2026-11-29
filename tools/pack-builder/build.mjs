@@ -1,0 +1,402 @@
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
+import { DatabaseSync } from "node:sqlite";
+
+const root = resolve(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..", "..");
+const sourceRoot = join(root, "tools", ".cache", "sources");
+const extracted = join(sourceRoot, "extracted");
+const outDir = join(root, "tools", "dist");
+const outDb = join(outDir, "mori-dict-v1.sqlite");
+const outGz = join(outDir, "mori-dict-v1.sqlite.gz");
+const outManifest = join(outDir, "mori-dict-v1.manifest.json");
+const bundledAsset = join(root, "app", "src", "main", "assets", "packs", "mori-core-v1.pack");
+const lock = JSON.parse(readFileSync(join(root, "tools", "pack-builder", "sources.lock.json"), "utf8"));
+
+mkdirSync(outDir, { recursive: true });
+mkdirSync(dirname(bundledAsset), { recursive: true });
+rmSync(outDb, { force: true });
+rmSync(outGz, { force: true });
+
+const db = new DatabaseSync(outDb);
+db.exec(readFileSync(join(root, "tools", "pack-builder", "schema.sql"), "utf8"));
+
+const insertEntry = db.prepare(`
+  INSERT INTO entries(id, headword, reading, normalized_headword, normalized_reading, common, pos_json, source_mask)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+`);
+const insertSense = db.prepare(`
+  INSERT OR REPLACE INTO senses(id, entry_id, source, definition_language, definition, tags_json, order_index)
+  VALUES (?, ?, ?, ?, ?, ?, ?)
+`);
+const insertExample = db.prepare(`
+  INSERT INTO examples(entry_id, source, japanese, translation) VALUES (?, ?, ?, ?)
+`);
+const insertKanji = db.prepare(`
+  INSERT OR REPLACE INTO kanji(literal, onyomi_json, kunyomi_json, meanings_json, nanori_json, stroke_count, grade, frequency, jlpt, radical)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`);
+const insertSearch = db.prepare(`
+  INSERT INTO search_terms(term, entry_id, kind, weight) VALUES (?, ?, ?, ?)
+`);
+const insertMeta = db.prepare(`INSERT INTO meta(key, value) VALUES (?, ?)`);
+const insertLicense = db.prepare(`INSERT INTO licenses(source, name, text, url) VALUES (?, ?, ?, ?)`);
+
+function decodeXml(value) {
+  return value
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#([0-9]+);/g, (_, dec) => String.fromCodePoint(Number.parseInt(dec, 10)));
+}
+
+function attributes(text) {
+  const result = {};
+  for (const match of text.matchAll(/([A-Za-z_:][\w:.-]*)="([^"]*)"/g)) {
+    result[match[1]] = decodeXml(match[2]);
+  }
+  return result;
+}
+
+function nodeId(value) {
+  return createHash("sha1").update(value).digest("hex").slice(0, 24);
+}
+
+export function normalizeJapanese(value) {
+  return [...value.normalize("NFKC").toLowerCase()]
+    .map((char) => {
+      const code = char.codePointAt(0);
+      if (code >= 0x30a1 && code <= 0x30f6) {
+        return String.fromCodePoint(code - 0x60);
+      }
+      return char;
+    })
+    .join("")
+    .replace(/\s+/g, "");
+}
+
+function keyFor(headword, reading) {
+  const normalizedHeadword = normalizeJapanese(headword);
+  const normalizedReading = normalizeJapanese(reading || headword);
+  return `${normalizedHeadword}\u0000${normalizedReading}`;
+}
+
+function ensureEntry(map, headword, reading, sourceMask) {
+  if (!headword || !headword.trim()) return null;
+  const cleanHeadword = headword.trim();
+  const cleanReading = (reading || headword).trim();
+  const key = keyFor(cleanHeadword, cleanReading);
+  let entry = map.get(key);
+  if (!entry) {
+    entry = {
+      id: `e${nodeId(key)}`,
+      headword: cleanHeadword,
+      reading: cleanReading,
+      normalizedHeadword: normalizeJapanese(cleanHeadword),
+      normalizedReading: normalizeJapanese(cleanReading),
+      common: false,
+      pos: new Set(),
+      sourceMask: 0,
+      senses: new Map(),
+      examples: [],
+    };
+    map.set(key, entry);
+  }
+  entry.sourceMask |= sourceMask;
+  return entry;
+}
+
+function addSense(entry, { id, source, language = "ja", definition, tags = [], order = 0 }) {
+  if (!entry || !definition || !definition.trim()) return;
+  entry.senses.set(id, {
+    id,
+    source,
+    language,
+    definition: definition.trim(),
+    tags,
+    order,
+  });
+}
+
+function addSearchTerm(entry, raw, kind) {
+  const normalized = normalizeJapanese(raw);
+  if (!normalized) return;
+  const weights = new Map();
+  weights.set(normalized, kind === "headword" ? 120 : 110);
+  const chars = [...normalized];
+  const maxPrefix = Math.min(chars.length, 20);
+  for (let length = 1; length <= maxPrefix; length += 1) {
+    const prefix = chars.slice(0, length).join("");
+    const weight = kind === "headword" ? 100 - length : 92 - length;
+    if (!weights.has(prefix) || weights.get(prefix) < weight) weights.set(prefix, weight);
+  }
+  if (chars.length <= 20) {
+    for (let length = 2; length <= 3; length += 1) {
+      for (let start = 0; start + length <= chars.length; start += 1) {
+        const gram = chars.slice(start, start + length).join("");
+        if (!weights.has(gram)) weights.set(gram, 35 + length);
+      }
+    }
+  }
+  for (const [term, weight] of weights) {
+    insertSearch.run(term, entry.id, kind, weight);
+  }
+}
+
+function parseWnja() {
+  const xmlPath = join(extracted, "wnja", "wnja-2.1.xml");
+  const xml = readFileSync(xmlPath, "utf8");
+  const synsets = new Map();
+  const synsetPattern = /<Synset\b([^>]*)>([\s\S]*?)<\/Synset>/g;
+  for (const match of xml.matchAll(synsetPattern)) {
+    const attrs = attributes(match[1]);
+    const body = match[2];
+    const definitions = [...body.matchAll(/<Definition\b[^>]*>([\s\S]*?)<\/Definition>/g)]
+      .map((item) => decodeXml(item[1]).trim())
+      .filter(Boolean);
+    const examples = [...body.matchAll(/<Example\b[^>]*>([\s\S]*?)<\/Example>/g)]
+      .map((item) => decodeXml(item[1]).trim())
+      .filter(Boolean);
+    synsets.set(attrs.id, { pos: attrs.partOfSpeech ?? "", definitions, examples });
+  }
+  if (synsets.size < 50_000) throw new Error(`WordNet synset count too low: ${synsets.size}`);
+
+  const entries = new Map();
+  const lexicalPattern = /<LexicalEntry\b([^>]*)>([\s\S]*?)<\/LexicalEntry>/g;
+  let lexicalCount = 0;
+  for (const match of xml.matchAll(lexicalPattern)) {
+    const attrs = attributes(match[1]);
+    const body = match[2];
+    const lemmaMatch = body.match(/<Lemma\b([^>]*)\/?>/);
+    if (!lemmaMatch) continue;
+    const lemma = attributes(lemmaMatch[1]);
+    const headword = lemma.writtenForm ?? "";
+    const pos = lemma.partOfSpeech ?? "";
+    const forms = [...body.matchAll(/<Form\b([^>]*)\/?>/g)].map((item) => attributes(item[1]));
+    const reading = forms.find((item) => item.script === "hira")?.writtenForm
+      ?? forms.find((item) => item.script === "kana")?.writtenForm
+      ?? (/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(headword) ? headword : "");
+    const entry = ensureEntry(entries, headword, reading || headword, 1);
+    if (!entry) continue;
+    entry.pos.add(pos);
+    const senseTags = [...body.matchAll(/<Sense\b([^>]*)>/g)].map((item) => attributes(item[1]));
+    for (const senseAttrs of senseTags) {
+      const synsetId = senseAttrs.synset;
+      const synset = synsets.get(synsetId);
+      if (!synset) continue;
+      const definition = synset.definitions.join("；");
+      addSense(entry, {
+        id: `wn:${senseAttrs.id ?? `${entry.id}:${synsetId}`}`,
+        source: "WordNet",
+        definition,
+        tags: [synset.pos],
+      });
+      for (const example of synset.examples) {
+        entry.examples.push({ source: "WordNet", japanese: example, translation: "" });
+      }
+    }
+    lexicalCount += 1;
+  }
+  if (lexicalCount < 50_000) throw new Error(`WordNet lexical entry count too low: ${lexicalCount}`);
+  return entries;
+}
+
+function parseJmdict(entries) {
+  const path = join(extracted, "jmdict", "jmdict-eng-3.6.2.json");
+  const jmdict = JSON.parse(readFileSync(path, "utf8"));
+  let matched = 0;
+  for (const word of jmdict.words) {
+    const writings = word.kanji.length > 0 ? word.kanji : word.kana.map((item) => ({ ...item, text: item.text }));
+    const readings = word.kana.map((item) => item.text);
+    const common = word.kanji.some((item) => item.common) || word.kana.some((item) => item.common);
+    const pos = [...new Set(word.sense.flatMap((sense) => sense.partOfSpeech ?? []))];
+    for (const writing of writings) {
+      const candidates = readings.length > 0 ? readings : [writing.text];
+      for (const reading of candidates) {
+        let entry = entries.get(keyFor(writing.text, reading));
+        if (!entry && !common) continue;
+        if (!entry) entry = ensureEntry(entries, writing.text, reading, 2);
+        if (!entry) continue;
+        entry.sourceMask |= 2;
+        entry.common ||= common;
+        for (const item of pos) entry.pos.add(item);
+        word.sense.forEach((sense, index) => {
+          const gloss = (sense.gloss ?? []).map((item) => item.text).filter(Boolean).join("; ");
+          addSense(entry, {
+            id: `jm:${word.id}:${index}`,
+            source: "JMdict",
+            language: "en",
+            definition: gloss,
+            tags: sense.misc ?? [],
+            order: index,
+          });
+        });
+        matched += 1;
+      }
+    }
+  }
+  if (matched < 10_000) throw new Error(`JMdict matched entries too low: ${matched}`);
+  return { entries, tags: jmdict.tags };
+}
+
+function parseKanjidic() {
+  const path = join(extracted, "kanjidic", "kanjidic2-en-3.6.2.json");
+  const source = JSON.parse(readFileSync(path, "utf8"));
+  let count = 0;
+  for (const item of source.characters) {
+    const groups = item.readingMeaning?.groups ?? [];
+    const readings = groups.flatMap((group) => group.readings ?? []);
+    const meanings = groups.flatMap((group) => group.meanings ?? [])
+      .filter((meaning) => meaning.lang === "en")
+      .map((meaning) => meaning.value);
+    const nanori = [...new Set(groups.flatMap((group) => group.nanori ?? []))];
+    insertKanji.run(
+      item.literal,
+      JSON.stringify(readings.filter((reading) => reading.type === "ja_on").map((reading) => reading.value)),
+      JSON.stringify(readings.filter((reading) => reading.type === "ja_kun").map((reading) => reading.value)),
+      JSON.stringify([...new Set(meanings)]),
+      JSON.stringify(nanori),
+      item.misc?.strokeCounts?.[0] ?? null,
+      item.misc?.grade ?? null,
+      item.misc?.frequency ?? null,
+      item.misc?.jlptLevel ?? null,
+      item.radicals?.[0]?.value ?? null,
+    );
+    count += 1;
+  }
+  if (count < 10_000) throw new Error(`KANJIDIC2 entry count too low: ${count}`);
+  return count;
+}
+
+function writeEntries(entries) {
+  db.exec("BEGIN");
+  let senseCount = 0;
+  let exampleCount = 0;
+  for (const entry of entries.values()) {
+    insertEntry.run(
+      entry.id,
+      entry.headword,
+      entry.reading,
+      entry.normalizedHeadword,
+      entry.normalizedReading,
+      entry.common ? 1 : 0,
+      JSON.stringify([...entry.pos].filter(Boolean)),
+      entry.sourceMask,
+    );
+    let order = 0;
+    for (const sense of entry.senses.values()) {
+      insertSense.run(
+        sense.id,
+        entry.id,
+        sense.source,
+        sense.language,
+        sense.definition,
+        JSON.stringify(sense.tags ?? []),
+        order,
+      );
+      order += 1;
+      senseCount += 1;
+    }
+    for (const example of entry.examples.slice(0, 6)) {
+      insertExample.run(entry.id, example.source, example.japanese, example.translation);
+      exampleCount += 1;
+    }
+    addSearchTerm(entry, entry.headword, "headword");
+    addSearchTerm(entry, entry.reading, "reading");
+  }
+  db.exec("COMMIT");
+  return { senseCount, exampleCount };
+}
+
+console.log("Parsing Japanese WordNet 2.1...");
+let entries = parseWnja();
+console.log(`WordNet entries: ${entries.size}`);
+
+console.log("Merging JMdict 3.6.2...");
+const jmResult = parseJmdict(entries);
+entries = jmResult.entries;
+console.log(`Merged entries: ${entries.size}`);
+
+console.log("Writing entries and search index...");
+const counts = writeEntries(entries);
+
+console.log("Writing KANJIDIC2...");
+const kanjiCount = parseKanjidic();
+
+const packVersion = "2026.11.29";
+const metadata = {
+  schema_version: "1",
+  pack_id: "mori-core",
+  pack_version: packVersion,
+  title: "MoriTomo Core Japanese Dictionary",
+  description: "Japanese WordNet 2.1, JMdict and KANJIDIC2 bundled for offline Japanese lookup.",
+  languages: "ja,en",
+  entry_count: String(entries.size),
+  sense_count: String(counts.senseCount),
+  example_count: String(counts.exampleCount),
+  kanji_count: String(kanjiCount),
+  wordnet_version: lock.sources.wordnet.version,
+  jmdict_version: lock.sources.jmdict.version,
+  licenses_json: JSON.stringify(Object.values(lock.sources).map((source) => ({
+    name: source.name,
+    version: source.version,
+    license: source.license,
+    url: source.url,
+  }))),
+};
+for (const [key, value] of Object.entries(metadata)) insertMeta.run(key, value);
+
+const wordnetLicense = readFileSync(join(extracted, "wnja", "LICENSE"), "utf8");
+insertLicense.run(
+  "wordnet",
+  lock.sources.wordnet.name,
+  wordnetLicense,
+  lock.sources.wordnet.url,
+);
+insertLicense.run(
+  "jmdict",
+  lock.sources.jmdict.name,
+  "JMdict data is licensed under Creative Commons Attribution-ShareAlike 4.0 International. " +
+    "Copyright Electronic Dictionary Research and Development Group and contributors. " +
+    "License: https://creativecommons.org/licenses/by-sa/4.0/",
+  lock.sources.jmdict.url,
+);
+insertLicense.run(
+  "kanjidic2",
+  lock.sources.kanjidic2.name,
+  "KANJIDIC2 data is licensed under Creative Commons Attribution-ShareAlike 4.0 International. " +
+    "Copyright Electronic Dictionary Research and Development Group and contributors. " +
+    "License: https://creativecommons.org/licenses/by-sa/4.0/",
+  lock.sources.kanjidic2.url,
+);
+
+db.exec("ANALYZE; PRAGMA optimize; VACUUM;");
+db.close();
+
+const raw = readFileSync(outDb);
+const compressed = gzipSync(raw, { level: 9 });
+writeFileSync(outGz, compressed);
+copyFileSync(outGz, bundledAsset);
+const manifest = {
+  schemaVersion: 1,
+  packId: metadata.pack_id,
+  packVersion: metadata.pack_version,
+  title: metadata.title,
+  url: basename(outGz),
+  sha256: createHash("sha256").update(compressed).digest("hex"),
+  size: compressed.length,
+  uncompressedSize: raw.length,
+  entryCount: entries.size,
+  senseCount: counts.senseCount,
+  exampleCount: counts.exampleCount,
+  kanjiCount,
+  sources: metadata.licenses_json,
+};
+writeFileSync(outManifest, `${JSON.stringify(manifest, null, 2)}\n`);
+
+console.log(JSON.stringify({ outDb, outGz, outManifest, ...manifest }, null, 2));
+

@@ -1,0 +1,13 @@
+{
+  "name": "moritomo-pack-builder",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "build": "node --max-old-space-size=4096 build.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}
+
