@@ -1,7 +1,6 @@
 package dev.moritomo.dictionary.quicklookup
 
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,9 +31,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -42,10 +45,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import dev.moritomo.dictionary.MoriTomoApplication
 import dev.moritomo.dictionary.domain.model.DictionaryEntry
 import dev.moritomo.dictionary.domain.model.EntrySummary
+import dev.moritomo.dictionary.domain.model.VocabularyRecord
 import dev.moritomo.dictionary.ui.MainViewModel
 import dev.moritomo.dictionary.ui.screens.DictionaryEntryHeader
 import dev.moritomo.dictionary.ui.screens.DictionaryNotesSection
@@ -74,10 +81,8 @@ class QuickLookupActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.setDimAmount(0.35f)
         setContent {
-            MoriTomoTheme {
+            MoriTomoTheme(darkTheme = true) {
                 QuickLookupScreen(
                     viewModel = viewModel,
                     onClose = { finish() },
@@ -94,6 +99,7 @@ private fun QuickLookupScreen(
 ) {
     val focusRequester = remember { FocusRequester() }
     val selectedEntry = viewModel.selectedEntry
+    val vocabulary by viewModel.vocabulary.collectAsState()
 
     BackHandler {
         if (selectedEntry != null) {
@@ -109,29 +115,35 @@ private fun QuickLookupScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.28f))
+            .background(Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClose,
             ),
-        contentAlignment = Alignment.BottomCenter,
+        contentAlignment = Alignment.TopCenter,
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
+                .fillMaxHeight(0.84f)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
                 )
                 .imePadding(),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            tonalElevation = 8.dp,
-            shadowElevation = 16.dp,
+            shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = 4.dp,
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -140,17 +152,26 @@ private fun QuickLookupScreen(
                 ) {
                     if (selectedEntry != null) {
                         IconButton(onClick = viewModel::clearSelectedEntry) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回查询")
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回查询",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
                         }
                     }
                     Text(
                         if (selectedEntry == null) "MoriTomo 查词" else "词条详情",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, contentDescription = "关闭")
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "关闭",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 }
                 if (selectedEntry == null) {
@@ -161,7 +182,13 @@ private fun QuickLookupScreen(
                     HorizontalDivider()
                     QuickLookupResults(viewModel)
                 } else {
-                    QuickLookupEntry(selectedEntry)
+                    QuickLookupEntry(
+                        entry = selectedEntry,
+                        vocabulary = vocabulary,
+                        isBusy = viewModel.isBusy,
+                        onAdd = viewModel::addCurrentToVocabulary,
+                        onRemove = viewModel::deleteVocabulary,
+                    )
                 }
             }
         }
@@ -260,13 +287,45 @@ private fun QuickLookupResults(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun QuickLookupEntry(entry: DictionaryEntry) {
+private fun QuickLookupEntry(
+    entry: DictionaryEntry,
+    vocabulary: List<VocabularyRecord>,
+    isBusy: Boolean,
+    onAdd: () -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    val savedRecord = vocabulary.firstOrNull {
+        it.headword.trim() == entry.headword.trim()
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { DictionaryEntryHeader(entry) }
+        item {
+            if (savedRecord == null) {
+                Button(
+                    onClick = onAdd,
+                    enabled = !isBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.BookmarkAdd, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("加入生词本")
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { onRemove(savedRecord.id) },
+                    enabled = !isBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.BookmarkRemove, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("移出生词本")
+                }
+            }
+        }
         entry.senses.groupBy { it.source }.forEach { (source, senses) ->
             item(key = "source:$source") {
                 DictionarySenseSection(source, senses)
