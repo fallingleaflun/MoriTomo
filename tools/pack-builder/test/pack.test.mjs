@@ -18,7 +18,23 @@ test("generated core pack contains the required sources and counts", { skip: !ex
     assert.ok(Number(meta.example_count) > 120_000);
     assert.ok(Number(meta.kanji_count) > 10_000);
     assert.ok(Number(meta.pitch_accent_count) > 70_000);
+    assert.ok(Number(meta.etymology_count) > 800);
     assert.equal(meta.wiktionary_version, "2026-11-01");
+  } finally {
+    db.close();
+  }
+});
+
+test("Wiktionary etymologies retain source links", { skip: !existsSync(databasePath) }, () => {
+  const db = new DatabaseSync(databasePath, { readOnly: true });
+  try {
+    const row = db.prepare(
+      "SELECT n.label, n.content, n.source, n.source_url FROM entry_notes n " +
+      "JOIN entries e ON e.id = n.entry_id WHERE e.headword = '杞憂' LIMIT 1",
+    ).get();
+    assert.equal(row.source, "Wiktionary");
+    assert.match(row.content, /中国/);
+    assert.match(row.source_url, /^https:\/\/ja\.wiktionary\.org\/wiki\//);
   } finally {
     db.close();
   }

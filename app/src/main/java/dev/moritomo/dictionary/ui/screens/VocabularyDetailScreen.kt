@@ -252,7 +252,12 @@ private fun VocabularyRecord.toDictionaryEntry(): DictionaryEntry = DictionaryEn
         DictionaryExample(source = "生词快照", japanese = it)
     },
     notes = snapshot.notes.map {
-        DictionaryNote(label = it.label, content = it.content, source = it.source)
+        DictionaryNote(
+            label = it.label,
+            content = it.content,
+            source = it.source,
+            sourceUrl = it.sourceUrl,
+        )
     },
     relations = snapshot.relations,
     pitchAccents = snapshot.pitchAccents.map {

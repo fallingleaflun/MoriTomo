@@ -42,6 +42,11 @@ class MoriTomoFlowTest {
         assertTrue(wiktionaryResults.any { it.headword == "杞憂" })
         assertEquals("きゆう", wiktionaryEntry?.reading)
         assertTrue(wiktionaryEntry?.senses.orEmpty().any { it.source == "Wiktionary" })
+        assertTrue(
+            wiktionaryEntry?.notes.orEmpty().any {
+                it.source == "Wiktionary" && it.sourceUrl?.startsWith("https://ja.wiktionary.org/wiki/") == true
+            },
+        )
         assertEquals(217_996L, application.container.packManager.activePack()?.info?.entryCount)
     }
 }

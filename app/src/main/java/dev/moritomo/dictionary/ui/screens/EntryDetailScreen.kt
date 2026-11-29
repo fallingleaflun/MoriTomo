@@ -30,11 +30,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.moritomo.dictionary.domain.model.DictionaryEntry
@@ -326,18 +328,35 @@ internal fun DictionaryKanjiCard(kanji: KanjiInfo) {
 
 @Composable
 internal fun DictionaryNotesSection(notes: List<DictionaryNote>) {
+    val uriHandler = LocalUriHandler.current
     Card {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            notes.forEach { note ->
+            notes.forEachIndexed { index, note ->
                 if (note.label.isNotBlank()) {
                     Text(note.label, style = MaterialTheme.typography.titleSmall)
                 }
                 SelectionContainer {
                     Text(note.content, style = MaterialTheme.typography.bodyLarge)
                 }
+                Text(
+                    buildString {
+                        append("来源：${note.source}")
+                        if (note.source == "Wiktionary") {
+                            append("（社区编辑内容，请核对原文）")
+                        }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                note.sourceUrl?.let { url ->
+                    TextButton(onClick = { uriHandler.openUri(url) }) {
+                        Text("查看 Wiktionary 原文")
+                    }
+                }
+                if (index != notes.lastIndex) HorizontalDivider()
             }
         }
     }

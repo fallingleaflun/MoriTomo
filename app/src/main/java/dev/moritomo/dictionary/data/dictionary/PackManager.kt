@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -61,9 +63,13 @@ class PackManager(
     private val state = MutableStateFlow<PackState>(PackState.Loading)
     val packState: StateFlow<PackState> = state.asStateFlow()
     private var lastReady: InstalledPack? = null
+    private val initializationMutex = Mutex()
 
-    suspend fun initialize() = withContext(Dispatchers.IO) {
-        try {
+    suspend fun initialize() = initializationMutex.withLock {
+        val ready = state.value as? PackState.Ready
+        if (ready?.pack?.databaseFile?.exists() == true) return@withLock
+        withContext(Dispatchers.IO) {
+            try {
             root.mkdirs()
             fullDirectory.mkdirs()
             seedDirectory.mkdirs()
@@ -95,10 +101,11 @@ class PackManager(
                 temp.renameTo(seedFile)
             }
             setReady(openInstalled(seedFile, isSeed = true))
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Throwable) {
-            state.value = PackState.Failed(error.message ?: "无法加载词典包")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                state.value = PackState.Failed(error.message ?: "无法加载词典包")
+            }
         }
     }
 

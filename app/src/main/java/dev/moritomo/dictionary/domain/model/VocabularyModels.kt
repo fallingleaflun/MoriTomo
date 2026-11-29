@@ -40,6 +40,7 @@ data class VocabularyNote(
     val label: String,
     val content: String,
     val source: String,
+    val sourceUrl: String? = null,
 )
 
 data class VocabularyPitchAccent(

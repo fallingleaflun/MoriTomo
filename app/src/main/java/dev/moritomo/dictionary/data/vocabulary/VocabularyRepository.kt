@@ -51,6 +51,7 @@ private data class StoredNote(
     val label: String,
     val content: String,
     val source: String,
+    val sourceUrl: String? = null,
 )
 
 @Serializable
@@ -120,6 +121,7 @@ class VocabularyRepository(
                         label = it.label,
                         content = it.content,
                         source = it.source,
+                        sourceUrl = it.sourceUrl,
                     )
                 },
                 relations = entry.relations,
@@ -381,7 +383,7 @@ class VocabularyRepository(
             )
         },
         examples = examples,
-        notes = notes.map { StoredNote(it.label, it.content, it.source) },
+        notes = notes.map { StoredNote(it.label, it.content, it.source, it.sourceUrl) },
         relations = relations,
         pitchAccents = pitchAccents.map {
             StoredPitchAccent(it.reading, it.accents, it.source)
@@ -404,7 +406,7 @@ class VocabularyRepository(
             )
         },
         examples = examples,
-        notes = notes.map { VocabularyNote(it.label, it.content, it.source) },
+        notes = notes.map { VocabularyNote(it.label, it.content, it.source, it.sourceUrl) },
         relations = relations,
         pitchAccents = pitchAccents.map {
             VocabularyPitchAccent(it.reading, it.accents, it.source)

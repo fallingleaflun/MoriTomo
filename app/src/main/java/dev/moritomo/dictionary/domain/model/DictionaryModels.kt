@@ -22,6 +22,7 @@ data class DictionaryNote(
     val label: String,
     val content: String,
     val source: String,
+    val sourceUrl: String? = null,
 )
 
 data class PitchAccent(

@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteDatabase
 import dev.moritomo.dictionary.data.database.UserDictionaryDao
 import dev.moritomo.dictionary.domain.model.DictionaryEntry
 import dev.moritomo.dictionary.domain.model.DictionaryExample
+import dev.moritomo.dictionary.domain.model.DictionaryNote
 import dev.moritomo.dictionary.domain.model.DictionarySense
 import dev.moritomo.dictionary.domain.model.EntrySummary
 import dev.moritomo.dictionary.domain.model.KanjiInfo
@@ -168,7 +169,31 @@ class DictionaryRepository(
                 }
             }
         }
-        base.copy(senses = senses, examples = examples, pitchAccents = pitchAccents)
+        val notes = mutableListOf<DictionaryNote>()
+        runCatching {
+            database.rawQuery(
+                """
+                SELECT label, content, source, source_url
+                FROM entry_notes WHERE entry_id = ? ORDER BY id
+                """.trimIndent(),
+                arrayOf(id),
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    notes += DictionaryNote(
+                        label = cursor.getString(0),
+                        content = cursor.getString(1),
+                        source = cursor.getString(2),
+                        sourceUrl = if (cursor.isNull(3)) null else cursor.getString(3),
+                    )
+                }
+            }
+        }
+        base.copy(
+            senses = senses,
+            examples = examples,
+            notes = notes,
+            pitchAccents = pitchAccents,
+        )
     }
 
     private suspend fun userEntry(id: String): DictionaryEntry? {

@@ -48,6 +48,9 @@ const insertSearch = db.prepare(`
 const insertPitch = db.prepare(`
   INSERT INTO pitch_accents(entry_id, reading, accents_json, source) VALUES (?, ?, ?, ?)
 `);
+const insertNote = db.prepare(`
+  INSERT INTO entry_notes(entry_id, source, label, content, source_url) VALUES (?, ?, ?, ?, ?)
+`);
 const insertMeta = db.prepare(`INSERT INTO meta(key, value) VALUES (?, ?)`);
 const insertLicense = db.prepare(`INSERT INTO licenses(source, name, text, url) VALUES (?, ?, ?, ?)`);
 
@@ -111,6 +114,7 @@ function ensureEntry(map, headword, reading, sourceMask) {
       sourceMask: 0,
       senses: new Map(),
       examples: [],
+      notes: [],
       pitchAccents: new Map(),
     };
     map.set(key, entry);
@@ -349,6 +353,14 @@ function japaneseSections(content) {
   return sections;
 }
 
+function isEtymologyHeading(heading) {
+  return /語源|由来|etymology/i.test(heading);
+}
+
+function wiktionaryPageUrl(title) {
+  return `https://ja.wiktionary.org/wiki/${encodeURIComponent(title.replaceAll(" ", "_"))}`;
+}
+
 function findOrCreateWiktionaryEntry(entries, headwordIndex, title, reading) {
   let entry = entries.get(keyFor(title, reading));
   if (!entry) {
@@ -393,6 +405,7 @@ async function parseWiktionary(entries) {
   let japanesePages = 0;
   let addedSenses = 0;
   let addedExamples = 0;
+  let addedNotes = 0;
 
   for await (const line of input) {
     if (!inPage) {
@@ -417,11 +430,41 @@ async function parseWiktionary(entries) {
           const entry = findOrCreateWiktionaryEntry(entries, headwordIndex, titleText, reading);
           let position = "";
           let senseIndex = 0;
+          let note = null;
+          const flushNote = () => {
+            if (!note) return;
+            const content = note.lines.join("\n").trim().slice(0, 4_000);
+            if (content) {
+              entry.notes.push({
+                source: "Wiktionary",
+                label: note.label,
+                content,
+                sourceUrl: note.sourceUrl,
+              });
+              addedNotes += 1;
+            }
+            note = null;
+          };
           for (const section of sections) {
             for (const sectionLine of section.split(/\r?\n/)) {
               const headingMatch = sectionLine.match(/^(={3,6})\s*(.*?)\s*\1\s*$/);
               if (headingMatch) {
+                flushNote();
                 position = positionTagFromHeading(headingMatch[2]);
+                if (isEtymologyHeading(headingMatch[2])) {
+                  note = {
+                    label: cleanWikitext(headingMatch[2]) || "語源",
+                    lines: [],
+                    sourceUrl: wiktionaryPageUrl(titleText),
+                  };
+                }
+                continue;
+              }
+              if (note) {
+                if (!/^\s*\[\[(?:Category|カテゴリ):/i.test(sectionLine)) {
+                  const noteLine = cleanWikitext(sectionLine);
+                  if (noteLine.length >= 2) note.lines.push(noteLine);
+                }
                 continue;
               }
               const definitionMatch = sectionLine.match(/^#{1,2}(?![#*:])\s*(.+)$/);
@@ -451,6 +494,7 @@ async function parseWiktionary(entries) {
               }
             }
           }
+          flushNote();
         }
       }
       inPage = false;
@@ -486,7 +530,7 @@ async function parseWiktionary(entries) {
       contentLines.push(line);
     }
   }
-  return { japanesePages, addedSenses, addedExamples };
+  return { japanesePages, addedSenses, addedExamples, addedNotes };
 }
 
 function parseKanjidic() {
@@ -565,6 +609,7 @@ function writeEntries(entries) {
   let senseCount = 0;
   let exampleCount = 0;
   let pitchAccentCount = 0;
+  let noteCount = 0;
   for (const entry of entries.values()) {
     insertEntry.run(
       entry.id,
@@ -598,11 +643,21 @@ function writeEntries(entries) {
       insertPitch.run(entry.id, pitch.reading, JSON.stringify(pitch.accents), pitch.source);
       pitchAccentCount += 1;
     }
+    for (const note of entry.notes) {
+      insertNote.run(
+        entry.id,
+        note.source,
+        note.label,
+        note.content,
+        note.sourceUrl ?? null,
+      );
+      noteCount += 1;
+    }
     addSearchTerm(entry, entry.headword, "headword");
     addSearchTerm(entry, entry.reading, "reading");
   }
   db.exec("COMMIT");
-  return { senseCount, exampleCount, pitchAccentCount };
+  return { senseCount, exampleCount, pitchAccentCount, noteCount };
 }
 
 console.log("Parsing Japanese WordNet 2.1...");
@@ -619,7 +674,7 @@ const wiktionaryStats = await parseWiktionary(entries);
 console.log(
   `Wiktionary Japanese pages: ${wiktionaryStats.japanesePages}, ` +
   `senses: ${wiktionaryStats.addedSenses}, examples: ${wiktionaryStats.addedExamples}, ` +
-  `merged entries: ${entries.size}`,
+  `etymologies: ${wiktionaryStats.addedNotes}, merged entries: ${entries.size}`,
 );
 
 console.log("Merging Kanjium pitch accents...");
@@ -632,7 +687,7 @@ const counts = writeEntries(entries);
 console.log("Writing KANJIDIC2...");
 const kanjiCount = parseKanjidic();
 
-const packVersion = "2026.11.29-wiktionary-pitch";
+const packVersion = "2026.11.29-wiktionary-pitch-etymology";
 const metadata = {
   schema_version: "1",
   pack_id: "mori-core",
@@ -644,6 +699,7 @@ const metadata = {
   sense_count: String(counts.senseCount),
   example_count: String(counts.exampleCount),
   pitch_accent_count: String(counts.pitchAccentCount),
+  etymology_count: String(counts.noteCount),
   kanji_count: String(kanjiCount),
   wordnet_version: lock.sources.wordnet.version,
   jmdict_version: lock.sources.jmdict.version,
@@ -718,6 +774,7 @@ const manifest = {
   senseCount: counts.senseCount,
   exampleCount: counts.exampleCount,
   pitchAccentCount: counts.pitchAccentCount,
+  etymologyCount: counts.noteCount,
   kanjiCount,
   sources: metadata.licenses_json,
 };

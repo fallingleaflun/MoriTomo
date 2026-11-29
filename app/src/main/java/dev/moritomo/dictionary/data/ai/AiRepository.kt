@@ -174,6 +174,7 @@ class AiRepository(
         val system = buildString {
             appendLine("あなたは日本語辞書の編集者です。学習者に正確で読みやすい語義解説を提供します。")
             appendLine("ローカル辞書の候補を最優先し、確認できない語源・読み・引用を捏造しないでください。")
+            appendLine("語源はローカル候補に明記されている場合だけ触れ、推測で生成しないでください。")
             appendLine("AI自身の説明と辞書由来の情報を混同しないでください。不明点は不明と書いてください。")
             appendLine("語義と説明は必ず日本語と中国語の両方を返してください。どちらも省略しないでください。")
             if (config.systemPrompt.isNotBlank()) appendLine(config.systemPrompt.trim())
