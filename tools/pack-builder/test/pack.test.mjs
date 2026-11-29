@@ -13,10 +13,28 @@ test("generated core pack contains the required sources and counts", { skip: !ex
     const meta = Object.fromEntries(db.prepare("SELECT key, value FROM meta").all().map((row) => [row.key, row.value]));
     assert.equal(meta.schema_version, "1");
     assert.equal(meta.pack_id, "mori-core");
-    assert.ok(Number(meta.entry_count) > 100_000);
-    assert.ok(Number(meta.sense_count) > 250_000);
-    assert.ok(Number(meta.example_count) > 100_000);
+    assert.ok(Number(meta.entry_count) > 200_000);
+    assert.ok(Number(meta.sense_count) > 450_000);
+    assert.ok(Number(meta.example_count) > 120_000);
     assert.ok(Number(meta.kanji_count) > 10_000);
+    assert.equal(meta.wiktionary_version, "2026-11-01");
+  } finally {
+    db.close();
+  }
+});
+
+test("Japanese Wiktionary senses and entries are present", { skip: !existsSync(databasePath) }, () => {
+  const db = new DatabaseSync(databasePath, { readOnly: true });
+  try {
+    const count = db.prepare(
+      "SELECT COUNT(*) AS count FROM senses WHERE source = 'Wiktionary'",
+    ).get().count;
+    const sample = db.prepare(
+      "SELECT definition FROM senses WHERE source = 'Wiktionary' AND entry_id IN " +
+      "(SELECT id FROM entries WHERE headword = '杞憂') LIMIT 1",
+    ).get();
+    assert.ok(count > 180_000);
+    assert.match(sample.definition, /心配/);
   } finally {
     db.close();
   }

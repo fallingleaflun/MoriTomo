@@ -354,7 +354,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Japanese WordNet 2.1 按 WordNet-style permissive license 使用；JMdict 与 KANJIDIC2 按 CC BY-SA 4.0 使用。转换后的词典包保留来源与许可证信息。",
+                        "Japanese WordNet 2.1 按 WordNet-style permissive license 使用；JMdict、KANJIDIC2 与 Japanese Wiktionary 按 CC BY-SA 4.0 使用。转换后的词典包保留来源与许可证信息。",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Spacer(Modifier.height(8.dp))

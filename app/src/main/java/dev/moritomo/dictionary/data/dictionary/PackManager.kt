@@ -33,6 +33,7 @@ data class PackCatalog(
     @SerialName("url") val url: String,
     @SerialName("sha256") val sha256: String,
     @SerialName("size") val size: Long = 0,
+    @SerialName("bundledParts") val bundledParts: Int = 1,
 )
 
 data class InstalledPack(
@@ -55,6 +56,7 @@ class PackManager(
     private val root = File(context.filesDir, "dictionaries")
     private val fullDirectory = File(root, "full")
     private val seedDirectory = File(root, "seed")
+    private val preferences = context.getSharedPreferences("dictionary-pack", Context.MODE_PRIVATE)
     private val state = MutableStateFlow<PackState>(PackState.Loading)
     val packState: StateFlow<PackState> = state.asStateFlow()
     private var lastReady: InstalledPack? = null
@@ -67,12 +69,22 @@ class PackManager(
             val newestFull = fullDirectory.listFiles()
                 ?.filter { it.extension == "sqlite" }
                 ?.maxByOrNull { it.lastModified() }
-            if (newestFull != null) {
-                setReady(openInstalled(newestFull, isSeed = false))
+            val bundledCatalog = runCatching { readBundledCatalog() }.getOrNull()
+            val bundledMarker = preferences.getString(BUNDLED_VERSION_KEY, null)
+            val installed = newestFull?.let { runCatching { openInstalled(it, isSeed = false) }.getOrNull() }
+            if (installed != null && (bundledCatalog == null || bundledMarker == bundledCatalog.packVersion)) {
+                setReady(installed)
                 return@withContext
             }
-            installBundledCore()?.let {
+            installBundledCore(bundledCatalog)?.let {
+                bundledCatalog?.let { catalog ->
+                    preferences.edit().putString(BUNDLED_VERSION_KEY, catalog.packVersion).apply()
+                }
                 setReady(it)
+                return@withContext
+            }
+            if (installed != null) {
+                setReady(installed)
                 return@withContext
             }
             val seedFile = File(seedDirectory, "mori-seed-v1.sqlite")
@@ -87,18 +99,27 @@ class PackManager(
         }
     }
 
-    private fun installBundledCore(): InstalledPack? {
+    private fun installBundledCore(catalog: PackCatalog?): InstalledPack? {
         val gzipTemp = File(fullDirectory, "bundled-core.pack.tmp")
         val databaseTemp = File(fullDirectory, "bundled-core.sqlite.tmp")
         return try {
-            context.assets.open("packs/mori-core-v1.pack").use { input ->
-                FileOutputStream(gzipTemp).use { output -> input.copyTo(output) }
+            val parts = catalog?.bundledParts?.coerceAtLeast(1) ?: 1
+            FileOutputStream(gzipTemp).use { output ->
+                for (part in 1..parts) {
+                    val assetName = if (parts == 1) {
+                        "packs/mori-core-v1.pack"
+                    } else {
+                        "packs/mori-core-v1.pack.${part.toString().padStart(3, '0')}"
+                    }
+                    context.assets.open(assetName).use { input -> input.copyTo(output) }
+                }
             }
             copyPossiblyGzip(FileInputStream(gzipTemp), databaseTemp)
             val info = readPackInfo(databaseTemp, isSeed = false)
             val target = File(fullDirectory, "${info.packId}-${info.version}.sqlite")
             if (target.exists()) target.delete()
             check(databaseTemp.renameTo(target)) { "无法安装内置完整词典" }
+            cleanOldPacks(target)
             InstalledPack(info, target)
         } catch (_: Throwable) {
             null
@@ -169,6 +190,7 @@ class PackManager(
         )
         if (target.exists()) target.delete()
         check(temp.renameTo(target)) { "无法安装词典包" }
+        cleanOldPacks(target)
         setReady(InstalledPack(info, target))
     }
 
@@ -225,6 +247,19 @@ class PackManager(
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
+    private fun readBundledCatalog(): PackCatalog =
+        json.decodeFromString(
+            context.assets.open("packs/mori-core-v1.manifest.json")
+                .bufferedReader()
+                .use { it.readText() },
+        )
+
+    private fun cleanOldPacks(active: File) {
+        fullDirectory.listFiles()
+            ?.filter { it != active && (it.extension == "sqlite" || it.name.endsWith(".tmp")) }
+            ?.forEach { it.delete() }
+    }
+
     private fun restoreOrFailed(message: String): PackState {
         return lastReady?.let(PackState::Ready) ?: PackState.Failed(message)
     }
@@ -232,6 +267,10 @@ class PackManager(
     private fun setReady(pack: InstalledPack) {
         lastReady = pack
         state.value = PackState.Ready(pack)
+    }
+
+    private companion object {
+        const val BUNDLED_VERSION_KEY = "installed_bundled_version"
     }
 }
 

@@ -13,6 +13,7 @@ The expected extracted files are:
 tools/.cache/sources/extracted/wnja/wnja-2.1.xml
 tools/.cache/sources/extracted/jmdict/jmdict-eng-3.6.2.json
 tools/.cache/sources/extracted/kanjidic/kanjidic2-en-3.6.2.json
+tools/.cache/wiktionary/extracted/jawiktionary-pages-articles.xml
 ```
 
 ## Build

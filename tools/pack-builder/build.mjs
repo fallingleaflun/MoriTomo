@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createReadStream } from "node:fs";
+import { createInterface } from "node:readline";
 import { basename, dirname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
@@ -12,7 +14,10 @@ const outDb = join(outDir, "mori-dict-v1.sqlite");
 const outGz = join(outDir, "mori-dict-v1.sqlite.gz");
 const outManifest = join(outDir, "mori-dict-v1.manifest.json");
 const bundledAsset = join(root, "app", "src", "main", "assets", "packs", "mori-core-v1.pack");
+const bundledManifest = join(root, "app", "src", "main", "assets", "packs", "mori-core-v1.manifest.json");
 const lock = JSON.parse(readFileSync(join(root, "tools", "pack-builder", "sources.lock.json"), "utf8"));
+const wiktionaryXml = join(root, "tools", ".cache", "wiktionary", "extracted", "jawiktionary-pages-articles.xml");
+const bundledPartSize = 45 * 1024 * 1024;
 
 mkdirSync(outDir, { recursive: true });
 mkdirSync(dirname(bundledAsset), { recursive: true });
@@ -243,6 +248,243 @@ function parseJmdict(entries) {
   return { entries, tags: jmdict.tags };
 }
 
+function isJapaneseLanguageHeading(heading) {
+  return /\{\{\s*L\s*\|\s*ja\s*\}\}/i.test(heading)
+    || /\{\{\s*ja\s*\}\}/i.test(heading)
+    || /日本語/.test(heading);
+}
+
+function positionTagFromHeading(heading) {
+  if (/名詞|\bnoun\b/i.test(heading)) return "名詞";
+  if (/動詞|\bverb\b/i.test(heading)) return "動詞";
+  if (/形容動詞|adjectivenoun/i.test(heading)) return "形容動詞";
+  if (/形容詞|adjective/i.test(heading)) return "形容詞";
+  if (/副詞|adverb/i.test(heading)) return "副詞";
+  if (/助動詞/i.test(heading)) return "助動詞";
+  if (/助詞/i.test(heading)) return "助詞";
+  if (/接続詞|conjunction/i.test(heading)) return "接続詞";
+  if (/感動詞|interjection/i.test(heading)) return "感動詞";
+  if (/連体詞/i.test(heading)) return "連体詞";
+  if (/代名詞|pronoun/i.test(heading)) return "代名詞";
+  if (/接頭辞|prefix/i.test(heading)) return "接頭辞";
+  if (/接尾辞|suffix/i.test(heading)) return "接尾辞";
+  if (/慣用句|成句|ことわざ/i.test(heading)) return "慣用句";
+  if (/idiom/i.test(heading)) return "慣用句";
+  return "";
+}
+
+function cleanWikitext(value) {
+  let text = value;
+  for (let depth = 0; depth < 8 && text.includes("{{"); depth += 1) {
+    const replaced = text.replace(/\{\{([^{}]*)\}\}/g, (_, body) => {
+      const parts = body.split("|").map((part) => part.trim());
+      const name = (parts[0] ?? "").toLowerCase();
+      const values = parts.slice(1);
+      if (["l", "m", "mention", "link"].includes(name)) {
+        return values.length > 1 ? values.at(-1) : (values[0] ?? "");
+      }
+      if (name === "ja-wagokanji" || name === "wagokanji") {
+        return values[0] ? `漢字表記：${values[0]}` : "";
+      }
+      if (name === "wagokanji of") {
+        return values[0] ? `かな表記：${values[0]}` : "";
+      }
+      if (["lb", "label", "context"].includes(name)) {
+        const labels = values.filter((part) => part && !part.includes("=") && part !== "ja");
+        return labels.length ? `（${labels.join("、")}）` : "";
+      }
+      if (["ref", "references", "cite"].includes(name)) return "";
+      return values
+        .filter((part) => part && !part.includes("="))
+        .at(-1) ?? "";
+    });
+    if (replaced === text) break;
+    text = replaced;
+  }
+  text = text
+    .replace(/\[\[(?:File|Image|ファイル|画像|Category|カテゴリ):[^\]]*\]\]/gi, "")
+    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+    .replace(/\[\[([^\]]+)\]\]/g, "$1")
+    .replace(/\[(?:https?:\/\/\S+)\s+([^\]]+)\]/g, "$1")
+    .replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/'''?/g, "")
+    .replace(/^[\s:;*#]+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text;
+}
+
+function wiktionaryReading(content, title) {
+  const patterns = [
+    /\{\{kana-DEFAULTSORT\|([^}|]+)/i,
+    /\{\{ja-DEFAULTSORT\|([^}|]+)/i,
+    /\{\{DEFAULTSORT:([^}|]+)/i,
+    /\{\{ja-wagokanji\|([^}|]+)/i,
+    /\{\{ja-idiom\|([^}|]+)/i,
+  ];
+  for (const pattern of patterns) {
+    const value = content.match(pattern)?.[1]?.trim();
+    if (value) return value;
+  }
+  if (/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(title)) return title;
+  return title;
+}
+
+function japaneseSections(content) {
+  const headings = [...content.matchAll(/^(={2,6})\s*(.*?)\s*\1\s*$/gm)];
+  const sections = [];
+  for (let index = 0; index < headings.length; index += 1) {
+    const heading = headings[index];
+    if (heading[1].length !== 2 || !isJapaneseLanguageHeading(heading[2])) continue;
+    const next = headings.slice(index + 1).find((item) => item[1].length === 2);
+    const start = (heading.index ?? 0) + heading[0].length;
+    const end = next?.index ?? content.length;
+    sections.push(content.slice(start, end));
+  }
+  return sections;
+}
+
+function findOrCreateWiktionaryEntry(entries, headwordIndex, title, reading) {
+  let entry = entries.get(keyFor(title, reading));
+  if (!entry) {
+    const candidates = headwordIndex.get(normalizeJapanese(title)) ?? [];
+    entry = candidates.find((candidate) => candidate.common)
+      ?? candidates[0];
+  }
+  if (!entry) {
+    entry = ensureEntry(entries, title, reading || title, 4);
+    if (entry) {
+      const key = normalizeJapanese(title);
+      const bucket = headwordIndex.get(key) ?? [];
+      bucket.push(entry);
+      headwordIndex.set(key, bucket);
+    }
+  }
+  if (entry) entry.sourceMask |= 4;
+  return entry;
+}
+
+async function parseWiktionary(entries) {
+  if (!existsSync(wiktionaryXml)) {
+    throw new Error(`Wiktionary XML not found: ${wiktionaryXml}`);
+  }
+  const headwordIndex = new Map();
+  for (const entry of entries.values()) {
+    const bucket = headwordIndex.get(entry.normalizedHeadword) ?? [];
+    bucket.push(entry);
+    headwordIndex.set(entry.normalizedHeadword, bucket);
+  }
+
+  const input = createInterface({
+    input: createReadStream(wiktionaryXml, { encoding: "utf8" }),
+    crlfDelay: Infinity,
+  });
+  let inPage = false;
+  let inText = false;
+  let namespace = "";
+  let pageId = "";
+  let title = "";
+  let contentLines = [];
+  let japanesePages = 0;
+  let addedSenses = 0;
+  let addedExamples = 0;
+
+  for await (const line of input) {
+    if (!inPage) {
+      if (line.includes("<page>")) {
+        inPage = true;
+        inText = false;
+        namespace = "";
+        pageId = "";
+        title = "";
+        contentLines = [];
+      }
+      continue;
+    }
+    if (line.includes("</page>")) {
+      if (namespace === "0") {
+        const titleText = decodeXml(title).trim();
+        const content = decodeXml(contentLines.join("\n"));
+        const sections = japaneseSections(content);
+        if (titleText && sections.length > 0) {
+          japanesePages += 1;
+          const reading = wiktionaryReading(content, titleText);
+          const entry = findOrCreateWiktionaryEntry(entries, headwordIndex, titleText, reading);
+          let position = "";
+          let senseIndex = 0;
+          for (const section of sections) {
+            for (const sectionLine of section.split(/\r?\n/)) {
+              const headingMatch = sectionLine.match(/^(={3,6})\s*(.*?)\s*\1\s*$/);
+              if (headingMatch) {
+                position = positionTagFromHeading(headingMatch[2]);
+                continue;
+              }
+              const definitionMatch = sectionLine.match(/^#{1,2}(?![#*:])\s*(.+)$/);
+              if (definitionMatch) {
+                const definition = cleanWikitext(definitionMatch[1]);
+                if (definition.length < 2) continue;
+                const linePosition = position || positionTagFromHeading(definitionMatch[1]);
+                addSense(entry, {
+                  id: `wiktionary:${pageId}:${senseIndex}`,
+                  source: "Wiktionary",
+                  definition,
+                  tags: linePosition ? [linePosition] : [],
+                  order: senseIndex,
+                });
+                if (linePosition) entry.pos.add(linePosition);
+                senseIndex += 1;
+                addedSenses += 1;
+                continue;
+              }
+              const exampleMatch = sectionLine.match(/^#[*:]\s*(.+)$/);
+              if (exampleMatch && entry.examples.length < 8) {
+                const example = cleanWikitext(exampleMatch[1]);
+                if (example.length >= 4) {
+                  entry.examples.push({ source: "Wiktionary", japanese: example, translation: "" });
+                  addedExamples += 1;
+                }
+              }
+            }
+          }
+        }
+      }
+      inPage = false;
+      inText = false;
+      continue;
+    }
+    if (!inText) {
+      const titleMatch = line.match(/<title>([\s\S]*?)<\/title>/);
+      if (titleMatch) title = titleMatch[1];
+      const namespaceMatch = line.match(/<ns>(\d+)<\/ns>/);
+      if (namespaceMatch) namespace = namespaceMatch[1];
+      const pageIdMatch = line.match(/<id>(\d+)<\/id>/);
+      if (pageIdMatch && !pageId) pageId = pageIdMatch[1];
+      const textOpen = line.match(/<text\b[^>]*>([\s\S]*)$/);
+      if (textOpen) {
+        inText = true;
+        const remainder = textOpen[1];
+        const close = remainder.indexOf("</text>");
+        if (close >= 0) {
+          contentLines.push(remainder.slice(0, close));
+          inText = false;
+        } else {
+          contentLines.push(remainder);
+        }
+      }
+      continue;
+    }
+    const close = line.indexOf("</text>");
+    if (close >= 0) {
+      contentLines.push(line.slice(0, close));
+      inText = false;
+    } else {
+      contentLines.push(line);
+    }
+  }
+  return { japanesePages, addedSenses, addedExamples };
+}
+
 function parseKanjidic() {
   const path = join(extracted, "kanjidic", "kanjidic2-en-3.6.2.json");
   const source = JSON.parse(readFileSync(path, "utf8"));
@@ -321,19 +563,27 @@ const jmResult = parseJmdict(entries);
 entries = jmResult.entries;
 console.log(`Merged entries: ${entries.size}`);
 
+console.log("Merging Japanese Wiktionary...");
+const wiktionaryStats = await parseWiktionary(entries);
+console.log(
+  `Wiktionary Japanese pages: ${wiktionaryStats.japanesePages}, ` +
+  `senses: ${wiktionaryStats.addedSenses}, examples: ${wiktionaryStats.addedExamples}, ` +
+  `merged entries: ${entries.size}`,
+);
+
 console.log("Writing entries and search index...");
 const counts = writeEntries(entries);
 
 console.log("Writing KANJIDIC2...");
 const kanjiCount = parseKanjidic();
 
-const packVersion = "2026.11.29";
+const packVersion = "2026.11.29-wiktionary";
 const metadata = {
   schema_version: "1",
   pack_id: "mori-core",
   pack_version: packVersion,
   title: "MoriTomo Core Japanese Dictionary",
-  description: "Japanese WordNet 2.1, JMdict and KANJIDIC2 bundled for offline Japanese lookup.",
+  description: "Japanese WordNet 2.1, JMdict, KANJIDIC2 and Japanese Wiktionary bundled for offline Japanese lookup.",
   languages: "ja,en",
   entry_count: String(entries.size),
   sense_count: String(counts.senseCount),
@@ -341,6 +591,7 @@ const metadata = {
   kanji_count: String(kanjiCount),
   wordnet_version: lock.sources.wordnet.version,
   jmdict_version: lock.sources.jmdict.version,
+  wiktionary_version: lock.sources.wiktionary.version,
   licenses_json: JSON.stringify(Object.values(lock.sources).map((source) => ({
     name: source.name,
     version: source.version,
@@ -373,6 +624,15 @@ insertLicense.run(
     "License: https://creativecommons.org/licenses/by-sa/4.0/",
   lock.sources.kanjidic2.url,
 );
+insertLicense.run(
+  "wiktionary",
+  lock.sources.wiktionary.name,
+  "Japanese Wiktionary content is licensed under Creative Commons Attribution-ShareAlike 4.0 " +
+    "and the GNU Free Documentation License where applicable. Retain attribution to Wikimedia " +
+    "contributors and share adapted dictionary data under compatible terms. " +
+    "License: https://creativecommons.org/licenses/by-sa/4.0/",
+  lock.sources.wiktionary.url,
+);
 
 db.exec("ANALYZE; PRAGMA optimize; VACUUM;");
 db.close();
@@ -380,7 +640,6 @@ db.close();
 const raw = readFileSync(outDb);
 const compressed = gzipSync(raw, { level: 9 });
 writeFileSync(outGz, compressed);
-copyFileSync(outGz, bundledAsset);
 const manifest = {
   schemaVersion: 1,
   packId: metadata.pack_id,
@@ -398,5 +657,20 @@ const manifest = {
 };
 writeFileSync(outManifest, `${JSON.stringify(manifest, null, 2)}\n`);
 
-console.log(JSON.stringify({ outDb, outGz, outManifest, ...manifest }, null, 2));
+rmSync(bundledAsset, { force: true });
+for (let part = 1; part <= 32; part += 1) {
+  rmSync(`${bundledAsset}.${String(part).padStart(3, "0")}`, { force: true });
+}
+let bundledParts = 0;
+for (let offset = 0; offset < compressed.length; offset += bundledPartSize) {
+  bundledParts += 1;
+  const partPath = `${bundledAsset}.${String(bundledParts).padStart(3, "0")}`;
+  writeFileSync(partPath, compressed.subarray(offset, offset + bundledPartSize));
+}
+writeFileSync(
+  bundledManifest,
+  `${JSON.stringify({ ...manifest, bundledParts }, null, 2)}\n`,
+);
+
+console.log(JSON.stringify({ outDb, outGz, outManifest, bundledParts, ...manifest }, null, 2));
 

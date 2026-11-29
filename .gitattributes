@@ -1,5 +1,6 @@
 * text=auto eol=lf
 *.pack binary
+*.pack.??? binary
 *.sqlite binary
 *.gz binary
 *.png binary

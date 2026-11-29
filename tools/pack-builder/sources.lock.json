@@ -22,6 +22,13 @@
       "url": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261123231529/kanjidic2-en-3.6.2%2B20261123231529.json.zip",
       "sha256": "3f23a41a98730d5202fe0e25b4622d8b2ffdd6d8ad31a991d3540387d59f142d",
       "license": "CC BY-SA 4.0"
+    },
+    "wiktionary": {
+      "name": "Japanese Wiktionary",
+      "version": "2026-11-01",
+      "url": "https://dumps.wikimedia.org/jawiktionary/latest/jawiktionary-latest-pages-articles.xml.bz2",
+      "sha256": "4C05CDFCF1A266B2A3A314DD49A267E1FE35E9591D859B994396FA092C0486BE",
+      "license": "CC BY-SA 4.0; retain Wikimedia attribution and share-alike notices"
     }
   }
 }

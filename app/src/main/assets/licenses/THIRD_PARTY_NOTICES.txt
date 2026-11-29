@@ -43,6 +43,27 @@ Source:
 https://github.com/bond-lab/wnja
 
 
+Japanese Wiktionary
+--------------------
+Japanese Wiktionary content is provided by Wikimedia contributors and is
+used under the Creative Commons Attribution-ShareAlike 4.0 International
+license, with the GNU Free Documentation License where applicable.
+
+Source:
+https://ja.wiktionary.org/
+Dump:
+https://dumps.wikimedia.org/jawiktionary/latest/
+
+License:
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes made by MoriTomo:
+- Selected Japanese-language sections from the official XML dump.
+- Converted wiki markup into plain dictionary definitions and examples.
+- Linked or merged entries with existing Japanese dictionary sources.
+- Added application-specific search terms and metadata.
+
+
 JMdict and KANJIDIC2
 --------------------
 Data is sourced from the Electronic Dictionary Research and Development
