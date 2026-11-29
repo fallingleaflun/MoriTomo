@@ -29,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,7 +40,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import dev.moritomo.dictionary.data.dictionary.PackState
 import dev.moritomo.dictionary.domain.model.EntrySummary
 import dev.moritomo.dictionary.ui.MainViewModel
 
@@ -50,10 +48,8 @@ import dev.moritomo.dictionary.ui.MainViewModel
 fun SearchScreen(
     viewModel: MainViewModel,
     onOpenEntry: (String) -> Unit,
-    onOpenSettings: () -> Unit,
 ) {
     val recent by viewModel.recentSearches.collectAsState()
-    val packState by viewModel.packState.collectAsState()
     val focusManager = LocalFocusManager.current
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -93,9 +89,6 @@ fun SearchScreen(
                 ),
             )
         }
-
-        PackBanner(packState, onOpenSettings)
-        HorizontalDivider()
 
         when {
             viewModel.isSearching -> {
@@ -165,44 +158,6 @@ fun SearchScreen(
                     title = "从一个词开始",
                     detail = "例如：食べる、美しい、日本語、ことば",
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PackBanner(state: PackState, onOpenSettings: () -> Unit) {
-    val (text, action) = when (state) {
-        PackState.Loading -> "正在准备内置词典…" to null
-        PackState.Installing -> "正在安装词典包…" to null
-        is PackState.Failed -> "词典加载失败：${state.message}" to "设置"
-        is PackState.Ready -> {
-            if (state.pack.info.isSeed) {
-                "当前为内置演示词典（${state.pack.info.entryCount} 词），可导入完整词典包" to "安装"
-            } else {
-                "${state.pack.info.title} · ${state.pack.info.entryCount} 词" to null
-            }
-        }
-    }
-    Surface(
-        color = if (state is PackState.Failed) {
-            MaterialTheme.colorScheme.errorContainer
-        } else {
-            MaterialTheme.colorScheme.primaryContainer
-        },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-            )
-            if (action != null) {
-                TextButton(onClick = onOpenSettings) { Text(action) }
             }
         }
     }

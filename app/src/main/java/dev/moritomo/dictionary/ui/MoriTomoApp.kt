@@ -92,7 +92,6 @@ fun MoriTomoApp(viewModel: MainViewModel) {
                     SearchScreen(
                         viewModel = viewModel,
                         onOpenEntry = { navController.navigate("entry/$it") },
-                        onOpenSettings = { navController.navigate("settings") },
                     )
                 }
                 composable("vocabulary") {
