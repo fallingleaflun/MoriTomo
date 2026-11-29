@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,6 +42,7 @@ import dev.moritomo.dictionary.domain.model.DictionaryEntry
 import dev.moritomo.dictionary.domain.model.DictionaryExample
 import dev.moritomo.dictionary.domain.model.DictionaryNote
 import dev.moritomo.dictionary.domain.model.DictionarySense
+import dev.moritomo.dictionary.domain.model.PitchAccent
 import dev.moritomo.dictionary.domain.model.VocabularyRecord
 import dev.moritomo.dictionary.ui.MainViewModel
 
@@ -51,30 +54,42 @@ fun VocabularyDetailScreen(
     onBack: () -> Unit,
 ) {
     val records by viewModel.vocabulary.collectAsState()
-    val record = records.firstOrNull { it.id == id }
-    var editing by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
+    val initialPage = remember(records) {
+        records.indexOfFirst { it.id == id }.coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(initialPage = initialPage) { records.size }
+    val currentRecord = records.getOrNull(pagerState.currentPage)
+    var editingId by remember { mutableStateOf<String?>(null) }
+    var deletingId by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("生词详情") },
+            title = {
+                Text(
+                    if (records.size > 1) {
+                        "生词详情 ${pagerState.currentPage + 1}/${records.size}"
+                    } else {
+                        "生词详情"
+                    },
+                )
+            },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                 }
             },
             actions = {
-                if (record != null) {
-                    IconButton(onClick = { editing = true }) {
+                if (currentRecord != null) {
+                    IconButton(onClick = { editingId = currentRecord.id }) {
                         Icon(Icons.Default.Edit, contentDescription = "编辑")
                     }
-                    IconButton(onClick = { deleting = true }) {
+                    IconButton(onClick = { deletingId = currentRecord.id }) {
                         Icon(Icons.Default.Delete, contentDescription = "删除")
                     }
                 }
             },
         )
-        if (record == null) {
+        if (records.isEmpty()) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(28.dp),
                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
@@ -86,100 +101,113 @@ fun VocabularyDetailScreen(
             }
             return@Column
         }
-        val entry = remember(record) { record.toDictionaryEntry() }
-        LazyColumn(
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 18.dp,
-                top = 8.dp,
-                end = 18.dp,
-                bottom = 36.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item {
-                DictionaryEntryHeader(entry)
-            }
-            if (record.note.isNotBlank() || record.tags.isNotEmpty()) {
-                item {
-                    PersonalNoteCard(record)
-                }
-            }
-            entry.senses.groupBy { it.source }.forEach { (source, senses) ->
-                item(key = "source:$source") {
-                    DictionarySenseSection(source, senses)
-                }
-            }
-            if (entry.notes.isNotEmpty()) {
-                item { Text("补充说明", style = MaterialTheme.typography.titleMedium) }
-                item { DictionaryNotesSection(entry.notes) }
-            }
-            if (entry.relations.isNotEmpty()) {
-                item { Text("关联词", style = MaterialTheme.typography.titleMedium) }
-                item { DictionaryRelationsSection(entry.relations) }
-            }
-            if (entry.examples.isNotEmpty()) {
-                item { Text("例句", style = MaterialTheme.typography.titleMedium) }
-                items(entry.examples, key = { "${it.source}:${it.japanese}" }) { example ->
-                    Card {
-                        SelectionContainer {
-                            Text(
-                                example.japanese,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.padding(14.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            if (!record.aiExplanation.isNullOrBlank()) {
-                item {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        ),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                            Spacer(Modifier.height(8.dp))
-                            Text("旧版 AI 解释快照", style = MaterialTheme.typography.titleSmall)
-                            Spacer(Modifier.height(6.dp))
-                            SelectionContainer { Text(record.aiExplanation) }
-                        }
-                    }
-                }
-            }
+            key = { page -> records[page].id },
+        ) { page ->
+            VocabularyDetailPage(record = records[page])
         }
     }
 
-    if (editing && record != null) {
+    val editingRecord = records.firstOrNull { it.id == editingId }
+    val deletingRecord = records.firstOrNull { it.id == deletingId }
+    if (editingRecord != null) {
         EditVocabularyDialog(
-            record = record,
-            onDismiss = { editing = false },
+            record = editingRecord,
+            onDismiss = { editingId = null },
             onSave = { note, tags ->
-                viewModel.updateVocabulary(record.id, note, tags)
-                editing = false
+                viewModel.updateVocabulary(editingRecord.id, note, tags)
+                editingId = null
             },
         )
     }
-    if (deleting && record != null) {
+    if (deletingRecord != null) {
         AlertDialog(
-            onDismissRequest = { deleting = false },
+            onDismissRequest = { deletingId = null },
             title = { Text("删除生词？") },
-            text = { Text("“${record.headword}”及其笔记和快照将被删除。") },
+            text = { Text("“${deletingRecord.headword}”及其笔记和快照将被删除。") },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        deleting = false
-                        viewModel.deleteVocabulary(record.id)
+                        deletingId = null
+                        viewModel.deleteVocabulary(deletingRecord.id)
                         onBack()
                     },
                 ) { Text("删除") }
             },
             dismissButton = {
-                TextButton(onClick = { deleting = false }) { Text("取消") }
+                TextButton(onClick = { deletingId = null }) { Text("取消") }
             },
         )
+    }
+}
+
+@Composable
+private fun VocabularyDetailPage(record: VocabularyRecord) {
+    val entry = remember(record) { record.toDictionaryEntry() }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 18.dp,
+            top = 8.dp,
+            end = 18.dp,
+            bottom = 36.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            DictionaryEntryHeader(entry)
+        }
+        if (record.note.isNotBlank() || record.tags.isNotEmpty()) {
+            item {
+                PersonalNoteCard(record)
+            }
+        }
+        entry.senses.groupBy { it.source }.forEach { (source, senses) ->
+            item(key = "source:$source") {
+                DictionarySenseSection(source, senses)
+            }
+        }
+        if (entry.notes.isNotEmpty()) {
+            item { Text("补充说明", style = MaterialTheme.typography.titleMedium) }
+            item { DictionaryNotesSection(entry.notes) }
+        }
+        if (entry.relations.isNotEmpty()) {
+            item { Text("关联词", style = MaterialTheme.typography.titleMedium) }
+            item { DictionaryRelationsSection(entry.relations) }
+        }
+        if (entry.examples.isNotEmpty()) {
+            item { Text("例句", style = MaterialTheme.typography.titleMedium) }
+            items(entry.examples, key = { "${it.source}:${it.japanese}" }) { example ->
+                Card {
+                    SelectionContainer {
+                        Text(
+                            example.japanese,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
+                }
+            }
+        }
+        if (!record.aiExplanation.isNullOrBlank()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                        Spacer(Modifier.height(8.dp))
+                        Text("旧版 AI 解释快照", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(6.dp))
+                        SelectionContainer { Text(record.aiExplanation) }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -227,6 +255,9 @@ private fun VocabularyRecord.toDictionaryEntry(): DictionaryEntry = DictionaryEn
         DictionaryNote(label = it.label, content = it.content, source = it.source)
     },
     relations = snapshot.relations,
+    pitchAccents = snapshot.pitchAccents.map {
+        PitchAccent(it.reading, it.accents, it.source)
+    },
     isAiGenerated = snapshot.isAiGenerated,
     aiModel = snapshot.aiModel,
 )

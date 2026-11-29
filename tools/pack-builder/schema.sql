@@ -51,6 +51,13 @@ CREATE TABLE search_terms (
   kind TEXT NOT NULL,
   weight INTEGER NOT NULL
 );
+CREATE TABLE pitch_accents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entry_id TEXT NOT NULL,
+  reading TEXT NOT NULL,
+  accents_json TEXT NOT NULL,
+  source TEXT NOT NULL
+);
 CREATE TABLE licenses (
   source TEXT PRIMARY KEY NOT NULL,
   name TEXT NOT NULL,
@@ -61,3 +68,4 @@ CREATE INDEX idx_senses_entry ON senses(entry_id, order_index);
 CREATE INDEX idx_examples_entry ON examples(entry_id);
 CREATE INDEX idx_search_term ON search_terms(term, weight DESC);
 CREATE INDEX idx_entry_normalized ON entries(normalized_headword, normalized_reading);
+CREATE INDEX idx_pitch_entry ON pitch_accents(entry_id);

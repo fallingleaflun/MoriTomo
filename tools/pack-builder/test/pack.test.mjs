@@ -17,7 +17,22 @@ test("generated core pack contains the required sources and counts", { skip: !ex
     assert.ok(Number(meta.sense_count) > 450_000);
     assert.ok(Number(meta.example_count) > 120_000);
     assert.ok(Number(meta.kanji_count) > 10_000);
+    assert.ok(Number(meta.pitch_accent_count) > 70_000);
     assert.equal(meta.wiktionary_version, "2026-11-01");
+  } finally {
+    db.close();
+  }
+});
+
+test("Kanjium numeric pitch accents are available", { skip: !existsSync(databasePath) }, () => {
+  const db = new DatabaseSync(databasePath, { readOnly: true });
+  try {
+    const pitch = db.prepare(
+      "SELECT p.accents_json, p.source FROM pitch_accents p " +
+      "JOIN entries e ON e.id = p.entry_id WHERE e.headword = '食べる' LIMIT 1",
+    ).get();
+    assert.equal(pitch.accents_json, "[2]");
+    assert.equal(pitch.source, "Kanjium");
   } finally {
     db.close();
   }

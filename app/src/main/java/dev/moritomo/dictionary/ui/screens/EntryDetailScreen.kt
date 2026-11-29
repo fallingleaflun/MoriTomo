@@ -192,6 +192,20 @@ internal fun DictionaryEntryHeader(entry: DictionaryEntry) {
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
             )
+            if (entry.pitchAccents.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                entry.pitchAccents.forEach { pitch ->
+                    Text(
+                        if (entry.pitchAccents.size > 1) {
+                            "${pitch.reading}  音調 ${pitch.accents.joinToString(" / ")}"
+                        } else {
+                            "音調 ${pitch.accents.joinToString(" / ")}"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
             if (entry.partsOfSpeech.isNotEmpty() || entry.isCommon || entry.isAiGenerated) {
                 Spacer(Modifier.height(12.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

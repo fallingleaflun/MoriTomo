@@ -29,6 +29,13 @@
       "url": "https://dumps.wikimedia.org/jawiktionary/latest/jawiktionary-latest-pages-articles.xml.bz2",
       "sha256": "4C05CDFCF1A266B2A3A314DD49A267E1FE35E9591D859B994396FA092C0486BE",
       "license": "CC BY-SA 4.0; retain Wikimedia attribution and share-alike notices"
+    },
+    "kanjium": {
+      "name": "Kanjium Pitch Accents",
+      "version": "9ebca4589565c696e7c39e089e2e928ad65f678c",
+      "url": "https://raw.githubusercontent.com/mifunetoshiro/kanjium/9ebca4589565c696e7c39e089e2e928ad65f678c/data/source_files/raw/accents.txt",
+      "sha256": "7127719c7c73f2560df63bc0c9082ada08d1587577e6b3de92d921c18058fd09",
+      "license": "CC BY-SA 4.0; attribution to Uros O. and the Kanjium project"
     }
   }
 }

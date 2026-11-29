@@ -10,6 +10,7 @@ import dev.moritomo.dictionary.data.sync.HybridClock
 import dev.moritomo.dictionary.domain.model.DictionaryEntry
 import dev.moritomo.dictionary.domain.model.VocabularyRecord
 import dev.moritomo.dictionary.domain.model.VocabularyNote
+import dev.moritomo.dictionary.domain.model.VocabularyPitchAccent
 import dev.moritomo.dictionary.domain.model.VocabularySense
 import dev.moritomo.dictionary.domain.model.VocabularySnapshot
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +32,7 @@ private data class StoredSnapshot(
     val examples: List<String>,
     val notes: List<StoredNote> = emptyList(),
     val relations: List<String> = emptyList(),
+    val pitchAccents: List<StoredPitchAccent> = emptyList(),
     val isAiGenerated: Boolean = false,
     val aiModel: String? = null,
 )
@@ -48,6 +50,13 @@ private data class StoredSense(
 private data class StoredNote(
     val label: String,
     val content: String,
+    val source: String,
+)
+
+@Serializable
+private data class StoredPitchAccent(
+    val reading: String,
+    val accents: List<Int>,
     val source: String,
 )
 
@@ -114,6 +123,13 @@ class VocabularyRepository(
                     )
                 },
                 relations = entry.relations,
+                pitchAccents = entry.pitchAccents.map {
+                    VocabularyPitchAccent(
+                        reading = it.reading,
+                        accents = it.accents,
+                        source = it.source,
+                    )
+                },
                 isAiGenerated = entry.isAiGenerated,
                 aiModel = entry.aiModel,
             )
@@ -367,6 +383,9 @@ class VocabularyRepository(
         examples = examples,
         notes = notes.map { StoredNote(it.label, it.content, it.source) },
         relations = relations,
+        pitchAccents = pitchAccents.map {
+            StoredPitchAccent(it.reading, it.accents, it.source)
+        },
         isAiGenerated = isAiGenerated,
         aiModel = aiModel,
     )
@@ -387,6 +406,9 @@ class VocabularyRepository(
         examples = examples,
         notes = notes.map { VocabularyNote(it.label, it.content, it.source) },
         relations = relations,
+        pitchAccents = pitchAccents.map {
+            VocabularyPitchAccent(it.reading, it.accents, it.source)
+        },
         isAiGenerated = isAiGenerated,
         aiModel = aiModel,
     )

@@ -30,12 +30,15 @@ class MoriTomoFlowTest {
         val application = ApplicationProvider.getApplicationContext<MoriTomoApplication>()
         application.container.packManager.initialize()
         val results = application.container.dictionaryRepository.search("食べました")
+        val taberuEntry = results.firstOrNull { it.headword == "食べる" }
+            ?.let { application.container.dictionaryRepository.getEntry(it.id) }
         val wiktionaryResults = application.container.dictionaryRepository.search("杞憂")
         val wiktionaryEntry = wiktionaryResults.firstOrNull()
             ?.let { application.container.dictionaryRepository.getEntry(it.id) }
 
         assertTrue(Deinflector.candidates("食べました").contains("食べる"))
         assertTrue(results.any { it.headword == "食べる" })
+        assertEquals(listOf(2), taberuEntry?.pitchAccents?.firstOrNull()?.accents)
         assertTrue(wiktionaryResults.any { it.headword == "杞憂" })
         assertEquals("きゆう", wiktionaryEntry?.reading)
         assertTrue(wiktionaryEntry?.senses.orEmpty().any { it.source == "Wiktionary" })

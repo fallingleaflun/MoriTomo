@@ -1,16 +1,17 @@
 {
   "schemaVersion": 1,
   "packId": "mori-core",
-  "packVersion": "2026.11.29-wiktionary",
+  "packVersion": "2026.11.29-wiktionary-pitch",
   "title": "MoriTomo Core Japanese Dictionary",
   "url": "mori-dict-v1.sqlite.gz",
-  "sha256": "4203b908702c2e80f1f16b04a15c094a87bd744bf43ca60697190d7075ac04ac",
-  "size": 111035051,
-  "uncompressedSize": 391376896,
+  "sha256": "1dd82e6e545521bb5028ec00f4a0a5ac0658b0f46be6d35e7e2432fb3cde716a",
+  "size": 114320483,
+  "uncompressedSize": 398217216,
   "entryCount": 217996,
   "senseCount": 459876,
   "exampleCount": 124577,
+  "pitchAccentCount": 72107,
   "kanjiCount": 10384,
-  "sources": "[{\"name\":\"Japanese WordNet\",\"version\":\"2.1\",\"license\":\"WordNet-style permissive license; copyright NICT and contributors\",\"url\":\"https://github.com/bond-lab/wnja/releases/download/v2.1/wnja-2.1.tar.xz\"},{\"name\":\"jmdict-simplified\",\"version\":\"3.6.2+20261123231529\",\"license\":\"CC BY-SA 4.0\",\"url\":\"https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261123231529/jmdict-eng-3.6.2%2B20261123231529.json.zip\"},{\"name\":\"jmdict-simplified KANJIDIC2\",\"version\":\"3.6.2+20261123231529\",\"license\":\"CC BY-SA 4.0\",\"url\":\"https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261123231529/kanjidic2-en-3.6.2%2B20261123231529.json.zip\"},{\"name\":\"Japanese Wiktionary\",\"version\":\"2026-11-01\",\"license\":\"CC BY-SA 4.0; retain Wikimedia attribution and share-alike notices\",\"url\":\"https://dumps.wikimedia.org/jawiktionary/latest/jawiktionary-latest-pages-articles.xml.bz2\"}]",
+  "sources": "[{\"name\":\"Japanese WordNet\",\"version\":\"2.1\",\"license\":\"WordNet-style permissive license; copyright NICT and contributors\",\"url\":\"https://github.com/bond-lab/wnja/releases/download/v2.1/wnja-2.1.tar.xz\"},{\"name\":\"jmdict-simplified\",\"version\":\"3.6.2+20261123231529\",\"license\":\"CC BY-SA 4.0\",\"url\":\"https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261123231529/jmdict-eng-3.6.2%2B20261123231529.json.zip\"},{\"name\":\"jmdict-simplified KANJIDIC2\",\"version\":\"3.6.2+20261123231529\",\"license\":\"CC BY-SA 4.0\",\"url\":\"https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261123231529/kanjidic2-en-3.6.2%2B20261123231529.json.zip\"},{\"name\":\"Japanese Wiktionary\",\"version\":\"2026-11-01\",\"license\":\"CC BY-SA 4.0; retain Wikimedia attribution and share-alike notices\",\"url\":\"https://dumps.wikimedia.org/jawiktionary/latest/jawiktionary-latest-pages-articles.xml.bz2\"},{\"name\":\"Kanjium Pitch Accents\",\"version\":\"9ebca4589565c696e7c39e089e2e928ad65f678c\",\"license\":\"CC BY-SA 4.0; attribution to Uros O. and the Kanjium project\",\"url\":\"https://raw.githubusercontent.com/mifunetoshiro/kanjium/9ebca4589565c696e7c39e089e2e928ad65f678c/data/source_files/raw/accents.txt\"}]",
   "bundledParts": 3
 }

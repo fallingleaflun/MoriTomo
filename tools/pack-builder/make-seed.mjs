@@ -41,6 +41,7 @@ db.exec(`
   INSERT OR IGNORE INTO senses SELECT * FROM source.senses WHERE entry_id IN (SELECT id FROM entries);
   INSERT OR IGNORE INTO examples SELECT * FROM source.examples WHERE entry_id IN (SELECT id FROM entries);
   INSERT OR IGNORE INTO search_terms SELECT * FROM source.search_terms WHERE entry_id IN (SELECT id FROM entries);
+  INSERT OR IGNORE INTO pitch_accents SELECT * FROM source.pitch_accents WHERE entry_id IN (SELECT id FROM entries);
   INSERT OR IGNORE INTO kanji SELECT * FROM source.kanji;
   INSERT OR IGNORE INTO licenses SELECT * FROM source.licenses;
   INSERT INTO meta SELECT * FROM source.meta;

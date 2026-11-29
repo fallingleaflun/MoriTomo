@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface VocabularyDao {
-    @Query("SELECT * FROM vocabulary ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM vocabulary ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<VocabularyEntity>>
 
     @Query("SELECT * FROM vocabulary ORDER BY updatedAt DESC")

@@ -56,7 +56,7 @@ fun SearchScreen(
     val focusManager = LocalFocusManager.current
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             Text(
                 text = "MoriTomo",
                 style = MaterialTheme.typography.headlineLarge,
@@ -64,7 +64,7 @@ fun SearchScreen(
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "日本語を、日本語で知る。",
+                text = "当你凝视    时，    也在凝视你",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

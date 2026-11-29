@@ -45,6 +45,9 @@ const insertKanji = db.prepare(`
 const insertSearch = db.prepare(`
   INSERT INTO search_terms(term, entry_id, kind, weight) VALUES (?, ?, ?, ?)
 `);
+const insertPitch = db.prepare(`
+  INSERT INTO pitch_accents(entry_id, reading, accents_json, source) VALUES (?, ?, ?, ?)
+`);
 const insertMeta = db.prepare(`INSERT INTO meta(key, value) VALUES (?, ?)`);
 const insertLicense = db.prepare(`INSERT INTO licenses(source, name, text, url) VALUES (?, ?, ?, ?)`);
 
@@ -108,6 +111,7 @@ function ensureEntry(map, headword, reading, sourceMask) {
       sourceMask: 0,
       senses: new Map(),
       examples: [],
+      pitchAccents: new Map(),
     };
     map.set(key, entry);
   }
@@ -514,10 +518,53 @@ function parseKanjidic() {
   return count;
 }
 
+function parseKanjium(entries) {
+  const path = join(root, "tools", ".cache", "sources", "kanjium", "accents.txt");
+  const headwordIndex = new Map();
+  for (const entry of entries.values()) {
+    const bucket = headwordIndex.get(entry.normalizedHeadword) ?? [];
+    bucket.push(entry);
+    headwordIndex.set(entry.normalizedHeadword, bucket);
+  }
+  let matched = 0;
+  let unmatched = 0;
+  for (const rawLine of readFileSync(path, "utf8").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const [headword, reading, accentText] = line.split("\t");
+    if (!headword || !reading || !accentText) continue;
+    let entry = entries.get(keyFor(headword, reading));
+    if (!entry) {
+      const candidates = headwordIndex.get(normalizeJapanese(headword)) ?? [];
+      entry = candidates.find((candidate) => candidate.normalizedReading === normalizeJapanese(reading))
+        ?? candidates.find((candidate) => candidate.common)
+        ?? candidates[0];
+    }
+    if (!entry) {
+      unmatched += 1;
+      continue;
+    }
+    const accents = [...new Set(
+      accentText.split(",").map((value) => Number.parseInt(value.trim(), 10)).filter(Number.isFinite),
+    )];
+    if (accents.length === 0) continue;
+    const key = normalizeJapanese(reading);
+    const existing = entry.pitchAccents.get(key);
+    entry.pitchAccents.set(key, {
+      reading,
+      accents: [...new Set([...(existing?.accents ?? []), ...accents])],
+      source: "Kanjium",
+    });
+    matched += 1;
+  }
+  return { matched, unmatched };
+}
+
 function writeEntries(entries) {
   db.exec("BEGIN");
   let senseCount = 0;
   let exampleCount = 0;
+  let pitchAccentCount = 0;
   for (const entry of entries.values()) {
     insertEntry.run(
       entry.id,
@@ -547,11 +594,15 @@ function writeEntries(entries) {
       insertExample.run(entry.id, example.source, example.japanese, example.translation);
       exampleCount += 1;
     }
+    for (const pitch of entry.pitchAccents.values()) {
+      insertPitch.run(entry.id, pitch.reading, JSON.stringify(pitch.accents), pitch.source);
+      pitchAccentCount += 1;
+    }
     addSearchTerm(entry, entry.headword, "headword");
     addSearchTerm(entry, entry.reading, "reading");
   }
   db.exec("COMMIT");
-  return { senseCount, exampleCount };
+  return { senseCount, exampleCount, pitchAccentCount };
 }
 
 console.log("Parsing Japanese WordNet 2.1...");
@@ -571,13 +622,17 @@ console.log(
   `merged entries: ${entries.size}`,
 );
 
+console.log("Merging Kanjium pitch accents...");
+const pitchStats = parseKanjium(entries);
+console.log(`Kanjium matched: ${pitchStats.matched}, unmatched: ${pitchStats.unmatched}`);
+
 console.log("Writing entries and search index...");
 const counts = writeEntries(entries);
 
 console.log("Writing KANJIDIC2...");
 const kanjiCount = parseKanjidic();
 
-const packVersion = "2026.11.29-wiktionary";
+const packVersion = "2026.11.29-wiktionary-pitch";
 const metadata = {
   schema_version: "1",
   pack_id: "mori-core",
@@ -588,10 +643,12 @@ const metadata = {
   entry_count: String(entries.size),
   sense_count: String(counts.senseCount),
   example_count: String(counts.exampleCount),
+  pitch_accent_count: String(counts.pitchAccentCount),
   kanji_count: String(kanjiCount),
   wordnet_version: lock.sources.wordnet.version,
   jmdict_version: lock.sources.jmdict.version,
   wiktionary_version: lock.sources.wiktionary.version,
+  kanjium_version: lock.sources.kanjium.version,
   licenses_json: JSON.stringify(Object.values(lock.sources).map((source) => ({
     name: source.name,
     version: source.version,
@@ -633,6 +690,14 @@ insertLicense.run(
     "License: https://creativecommons.org/licenses/by-sa/4.0/",
   lock.sources.wiktionary.url,
 );
+insertLicense.run(
+  "kanjium",
+  lock.sources.kanjium.name,
+  "Pitch accent data from Kanjium is licensed under Creative Commons Attribution-ShareAlike 4.0. " +
+    "Pitch accent notation and additions were provided by Uros O. through the Kanjium free database. " +
+    "License: https://creativecommons.org/licenses/by-sa/4.0/",
+  "https://github.com/mifunetoshiro/kanjium",
+);
 
 db.exec("ANALYZE; PRAGMA optimize; VACUUM;");
 db.close();
@@ -652,6 +717,7 @@ const manifest = {
   entryCount: entries.size,
   senseCount: counts.senseCount,
   exampleCount: counts.exampleCount,
+  pitchAccentCount: counts.pitchAccentCount,
   kanjiCount,
   sources: metadata.licenses_json,
 };

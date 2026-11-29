@@ -10,6 +10,7 @@ data class DictionaryEntry(
     val examples: List<DictionaryExample>,
     val notes: List<DictionaryNote> = emptyList(),
     val relations: List<String> = emptyList(),
+    val pitchAccents: List<PitchAccent> = emptyList(),
     val isAiGenerated: Boolean = false,
     val aiModel: String? = null,
 ) {
@@ -20,6 +21,12 @@ data class DictionaryEntry(
 data class DictionaryNote(
     val label: String,
     val content: String,
+    val source: String,
+)
+
+data class PitchAccent(
+    val reading: String,
+    val accents: List<Int>,
     val source: String,
 )
 

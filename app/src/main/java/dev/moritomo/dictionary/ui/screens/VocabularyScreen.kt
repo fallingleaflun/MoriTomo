@@ -15,6 +15,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
@@ -31,12 +33,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.moritomo.dictionary.domain.model.VocabularyRecord
+import dev.moritomo.dictionary.data.dictionary.SearchNormalizer
 import dev.moritomo.dictionary.ui.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,9 +49,42 @@ fun VocabularyScreen(viewModel: MainViewModel, onOpenRecord: (String) -> Unit) {
     val records by viewModel.vocabulary.collectAsState()
     var editing by remember { mutableStateOf<VocabularyRecord?>(null) }
     var deleting by remember { mutableStateOf<VocabularyRecord?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val normalizedQuery = SearchNormalizer.normalize(query)
+    val filteredRecords = if (normalizedQuery.isBlank()) {
+        records
+    } else {
+        records.filter { record ->
+            buildList {
+                add(record.headword)
+                add(record.reading)
+                add(record.note)
+                addAll(record.tags)
+                addAll(record.snapshot.senses.map { it.definition })
+                addAll(record.snapshot.notes.map { it.content })
+            }.any { SearchNormalizer.normalize(it).contains(normalizedQuery) }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("生词本") })
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            placeholder = { Text("搜索生词、读音、笔记或标签") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Default.Clear, contentDescription = "清空生词搜索")
+                    }
+                }
+            },
+            singleLine = true,
+        )
         if (records.isEmpty()) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(28.dp),
@@ -61,6 +98,19 @@ fun VocabularyScreen(viewModel: MainViewModel, onOpenRecord: (String) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        } else if (filteredRecords.isEmpty()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("没有匹配的生词", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "可以搜索词形、读音、笔记、标签或释义。",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -69,12 +119,12 @@ fun VocabularyScreen(viewModel: MainViewModel, onOpenRecord: (String) -> Unit) {
             ) {
                 item {
                     Text(
-                        "共 ${records.size} 个生词",
+                        if (query.isBlank()) "共 ${records.size} 个生词" else "找到 ${filteredRecords.size} 个生词",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                items(records, key = { it.id }) { record ->
+                items(filteredRecords, key = { it.id }) { record ->
                     VocabularyCard(
                         record = record,
                         onClick = { onOpenRecord(record.id) },

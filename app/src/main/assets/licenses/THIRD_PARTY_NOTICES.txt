@@ -64,6 +64,26 @@ Changes made by MoriTomo:
 - Added application-specific search terms and metadata.
 
 
+Kanjium Pitch Accents
+---------------------
+Pitch accent data from the Kanjium project is licensed under the
+Creative Commons Attribution-ShareAlike 4.0 International license.
+
+Pitch accent notation, verb particle data, phonetics, homonyms and other
+additions or modifications were provided by Uros O. through the Kanjium
+free database.
+
+Source:
+https://github.com/mifunetoshiro/kanjium
+
+License:
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes made by MoriTomo:
+- Matched Kanjium headword and reading pairs to the bundled dictionary entries.
+- Stored only the reading and numeric pitch-accent positions used by the app.
+
+
 JMdict and KANJIDIC2
 --------------------
 Data is sourced from the Electronic Dictionary Research and Development

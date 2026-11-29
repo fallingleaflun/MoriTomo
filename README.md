@@ -2,7 +2,7 @@
 
 MoriTomo 是一个个人优先、离线优先的 Android 日语词典，使用日语解释日语，并支持用户自带 LLM API 与 GitHub 私有仓库同步生词本。
 
-当前版本为 `0.2.0`。
+当前版本为 `0.3.0`。
 
 ## 功能
 
@@ -10,6 +10,7 @@ MoriTomo 是一个个人优先、离线优先的 Android 日语词典，使用�
 - JMdict 词形、读音、词性和英文参考释义
 - KANJIDIC2 汉字读音、笔画、年级和 JLPT 信息
 - Japanese Wiktionary 补充词条、日语释义、词性、例句和惯用表达
+- Kanjium 补充数字形式的日语标准音调，有数据时显示，缺失时隐藏
 - 平假名/片假名规范化、常见活用还原和 n-gram 搜索
 - APK 内置完整开放词典包，首次启动自动解压安装
 - 合法持有的 Yomitan ZIP 用户词典导入、启停和删除
@@ -64,7 +65,7 @@ E:\AndroidSDK\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app-
 
 ## 词典包说明
 
-完整开放词典包会随 APK 提供，用户不需要手工下载或导入。当前完整包包含约 217,996 词条、459,876 义项和 124,577 例句；首次启动时会解压约 391 MB 的只读 SQLite 数据库到应用私有目录。内置压缩数据约 111 MB，并以多个资源分片保存，避免超过 GitHub 单文件限制。
+完整开放词典包会随 APK 提供，用户不需要手工下载或导入。当前完整包包含约 217,996 词条、459,876 义项、124,577 例句和 72,107 条数字音调记录；首次启动时会解压约 398 MB 的只读 SQLite 数据库到应用私有目录。内置压缩数据约 114 MB，并以多个资源分片保存，避免超过 GitHub 单文件限制。
 
 设置页仍支持导入新版词典包和用户自己的 Yomitan ZIP，作为更新或扩展。
 
@@ -131,6 +132,7 @@ node --test tools/pack-builder/test/*.test.mjs
 
 - Japanese WordNet 2.1：WordNet-style permissive license
 - JMdict / KANJIDIC2 / jmdict-simplified / Japanese Wiktionary：CC BY-SA 4.0
+- Kanjium Pitch Accents：CC BY-SA 4.0
 
 完整声明见 [THIRD_PARTY_NOTICES.txt](app/src/main/assets/licenses/THIRD_PARTY_NOTICES.txt)。
 

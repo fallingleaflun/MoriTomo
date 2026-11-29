@@ -23,6 +23,7 @@ data class VocabularySnapshot(
     val examples: List<String>,
     val notes: List<VocabularyNote> = emptyList(),
     val relations: List<String> = emptyList(),
+    val pitchAccents: List<VocabularyPitchAccent> = emptyList(),
     val isAiGenerated: Boolean = false,
     val aiModel: String? = null,
 )
@@ -38,6 +39,12 @@ data class VocabularySense(
 data class VocabularyNote(
     val label: String,
     val content: String,
+    val source: String,
+)
+
+data class VocabularyPitchAccent(
+    val reading: String,
+    val accents: List<Int>,
     val source: String,
 )
 

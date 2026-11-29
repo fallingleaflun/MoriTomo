@@ -7,6 +7,7 @@ import dev.moritomo.dictionary.domain.model.DictionaryExample
 import dev.moritomo.dictionary.domain.model.DictionarySense
 import dev.moritomo.dictionary.domain.model.EntrySummary
 import dev.moritomo.dictionary.domain.model.KanjiInfo
+import dev.moritomo.dictionary.domain.model.PitchAccent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -143,7 +144,31 @@ class DictionaryRepository(
                 )
             }
         }
-        base.copy(senses = senses, examples = examples)
+        val pitchAccents = mutableListOf<PitchAccent>()
+        runCatching {
+            database.rawQuery(
+                """
+                SELECT reading, accents_json, source
+                FROM pitch_accents WHERE entry_id = ? ORDER BY id
+                """.trimIndent(),
+                arrayOf(id),
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val accents = runCatching {
+                        val array = JSONArray(cursor.getString(1))
+                        List(array.length()) { index -> array.optInt(index) }
+                    }.getOrDefault(emptyList())
+                    if (accents.isNotEmpty()) {
+                        pitchAccents += PitchAccent(
+                            reading = cursor.getString(0),
+                            accents = accents.distinct(),
+                            source = cursor.getString(2),
+                        )
+                    }
+                }
+            }
+        }
+        base.copy(senses = senses, examples = examples, pitchAccents = pitchAccents)
     }
 
     private suspend fun userEntry(id: String): DictionaryEntry? {
