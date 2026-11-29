@@ -72,6 +72,7 @@ class AppContainer(context: Context) {
     init {
         applicationScope.launch {
             packManager.initialize()
+            vocabularyRepository.deduplicateByHeadword()
             syncScheduler.schedulePeriodic()
             if (settingsRepository.getGitHubConfig().isConfigured) {
                 syncScheduler.syncSoon()

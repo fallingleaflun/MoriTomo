@@ -57,7 +57,17 @@ object SyncMerger {
                 updatedAt = updatedAt,
             )
         }
-        return SyncMergeResult(active, deletedIds)
+        val unique = mutableListOf<VocabularyEntity>()
+        val duplicateIds = mutableSetOf<String>()
+        for ((headword, records) in active.groupBy { it.headword.trim() }) {
+            val ordered = records.sortedByDescending { it.updatedAt }
+            ordered.firstOrNull()?.let { unique += it }
+            ordered.drop(1).forEach { duplicateIds += it.id }
+        }
+        return SyncMergeResult(
+            unique.sortedByDescending { it.updatedAt },
+            deletedIds + duplicateIds,
+        )
     }
 
     private fun minimalSnapshot(headword: String, reading: String): String =

@@ -17,6 +17,9 @@ interface VocabularyDao {
     @Query("SELECT * FROM vocabulary WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): VocabularyEntity?
 
+    @Query("SELECT * FROM vocabulary WHERE headword = :headword ORDER BY updatedAt DESC")
+    suspend fun findByHeadword(headword: String): List<VocabularyEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: VocabularyEntity)
 

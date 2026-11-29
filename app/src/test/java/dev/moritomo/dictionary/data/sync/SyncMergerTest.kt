@@ -13,12 +13,13 @@ class SyncMergerTest {
         id: String,
         opId: String,
         hlc: String,
+        entityId: String = "entry-1",
         deleted: Boolean = false,
         patch: String = "{}",
     ) = SyncEnvelope(
         opId = opId,
         deviceId = "device-$id",
-        entityId = "entry-1",
+        entityId = entityId,
         hlc = hlc,
         deleted = deleted,
         patch = json.decodeFromString<JsonObject>(patch),
@@ -95,5 +96,29 @@ class SyncMergerTest {
         val result = SyncMerger.merge(events)
 
         assertEquals("first", result.active.single().note)
+    }
+
+    @Test
+    fun duplicateHeadwordsCollapseToOneMostRecentlyUpdatedRecord() {
+        val older = event(
+            id = "a",
+            opId = "op-older",
+            hlc = "0000000000000001:00000000:a",
+            entityId = "entry-older",
+            patch = """{"headword":"猫","reading":"ねこ","updatedAt":10,"note":"old"}""",
+        )
+        val newer = event(
+            id = "b",
+            opId = "op-newer",
+            hlc = "0000000000000002:00000000:b",
+            entityId = "entry-newer",
+            patch = """{"headword":"猫","reading":"ねこ","updatedAt":20,"note":"new"}""",
+        )
+
+        val result = SyncMerger.merge(listOf(older, newer))
+
+        assertEquals(1, result.active.size)
+        assertEquals("new", result.active.single().note)
+        assertTrue("entry-older" in result.deletedIds)
     }
 }

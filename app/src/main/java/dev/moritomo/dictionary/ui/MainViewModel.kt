@@ -126,6 +126,13 @@ class MainViewModel(
 
     fun addCurrentToVocabulary() {
         val entry = selectedEntry ?: return
+        val existing = vocabulary.value.firstOrNull {
+            it.headword.trim() == entry.headword.trim()
+        }
+        if (existing != null) {
+            message = "该词已在生词本中"
+            return
+        }
         viewModelScope.launch {
             isBusy = true
             try {

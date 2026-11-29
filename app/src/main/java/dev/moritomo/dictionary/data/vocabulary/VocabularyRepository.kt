@@ -101,6 +101,9 @@ class VocabularyRepository(
 
     suspend fun addFromEntry(entry: DictionaryEntry): VocabularyRecord =
         database.withTransaction {
+            database.vocabularyDao().findByHeadword(entry.headword.trim()).firstOrNull()?.let {
+                return@withTransaction toRecord(it)
+            }
             val now = System.currentTimeMillis()
             val snapshot = VocabularySnapshot(
                 headword = entry.headword,
@@ -255,6 +258,22 @@ class VocabularyRepository(
         }
     }
 
+    suspend fun deduplicateByHeadword(): Int {
+        var removed = 0
+        database.withTransaction {
+            val duplicates = database.vocabularyDao().getAll()
+                .groupBy { it.headword.trim() }
+                .values
+                .flatMap { group -> group.drop(1) }
+            duplicates.forEach { duplicate ->
+                database.vocabularyDao().deleteById(duplicate.id)
+                appendEvent(duplicate.id, deleted = true, patch = JsonObject(emptyMap()))
+                removed += 1
+            }
+        }
+        return removed
+    }
+
     suspend fun allEntities(): List<VocabularyEntity> = database.vocabularyDao().getAll()
 
     suspend fun exportJson(): Pair<String, Int> {
@@ -286,6 +305,8 @@ class VocabularyRepository(
         require(backup.schemaVersion == 1) { "不支持的生词本备份版本" }
         database.withTransaction {
             backup.records.forEach { record ->
+                val existing = database.vocabularyDao().findByHeadword(record.headword.trim()).firstOrNull()
+                if (existing != null && existing.id != record.id) return@forEach
                 val entity = VocabularyEntity(
                     id = record.id,
                     headword = record.headword,

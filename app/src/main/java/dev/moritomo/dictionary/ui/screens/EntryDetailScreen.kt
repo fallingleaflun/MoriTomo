@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -29,11 +30,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -53,6 +57,7 @@ fun EntryDetailScreen(
     onBack: () -> Unit,
 ) {
     LaunchedEffect(id) { viewModel.openEntry(id) }
+    val vocabulary by viewModel.vocabulary.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -90,14 +95,29 @@ fun EntryDetailScreen(
                 DictionaryEntryHeader(entry)
             }
             item {
-                Button(
-                    onClick = viewModel::addCurrentToVocabulary,
-                    enabled = !viewModel.isBusy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Default.BookmarkAdd, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text("加入生词本")
+                val savedRecord = vocabulary.firstOrNull {
+                    it.headword.trim() == entry.headword.trim()
+                }
+                if (savedRecord == null) {
+                    Button(
+                        onClick = viewModel::addCurrentToVocabulary,
+                        enabled = !viewModel.isBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.BookmarkAdd, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("加入生词本")
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { viewModel.deleteVocabulary(savedRecord.id) },
+                        enabled = !viewModel.isBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.BookmarkRemove, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("移出生词本")
+                    }
                 }
             }
 
