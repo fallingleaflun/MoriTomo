@@ -1,10 +1,11 @@
 package dev.moritomo.dictionary.data.ai
 
+import dev.moritomo.dictionary.domain.model.DictionaryEntry
+
 data class AiExplanation(
     val query: String,
-    val content: String,
+    val entry: DictionaryEntry,
     val model: String,
-    val language: String,
     val cached: Boolean,
     val createdAt: Long,
 )

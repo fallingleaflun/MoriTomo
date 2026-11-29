@@ -2,7 +2,7 @@
 
 MoriTomo 是一个个人优先、离线优先的 Android 日语词典，使用日语解释日语，并支持用户自带 LLM API 与 GitHub 私有仓库同步生词本。
 
-当前版本为 `0.1.0`。
+当前版本为 `0.1.1`。
 
 ## 功能
 
@@ -13,6 +13,7 @@ MoriTomo 是一个个人优先、离线优先的 Android 日语词典，使用�
 - APK 内置完整开放词典包，首次启动自动解压安装
 - 合法持有的 Yomitan ZIP 用户词典导入、启停和删除
 - 生词本、笔记、标签、AI 解释快照和 JSON 导入导出
+- 搜索框下方主动触发 AI 查询，固定返回中日双语结构化词条，展示样式与本地词典一致
 - OpenAI-compatible Chat Completions，自定义 Base URL、模型、Key 和 Header
 - GitHub 私有仓库同步，设备独立 JSONL 日志与字段级冲突合并
 
@@ -96,7 +97,7 @@ Model: 服务商支持的模型名
 API Key: 你的 Key
 ```
 
-只使用 OpenAI-compatible `POST /chat/completions`。API Key 使用 Android Keystore 加密，不进入日志或 GitHub。
+只使用 OpenAI-compatible `POST /chat/completions`。AI 查询固定返回日语和中文两种释义、双语补充说明及带中文翻译的日语例句，不再要求用户选择语言。API Key 使用 Android Keystore 加密，不进入日志或 GitHub。
 
 ## GitHub 同步
 

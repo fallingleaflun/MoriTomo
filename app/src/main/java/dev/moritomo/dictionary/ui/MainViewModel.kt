@@ -9,7 +9,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.moritomo.dictionary.MoriTomoApplication
 import dev.moritomo.dictionary.data.AppContainer
-import dev.moritomo.dictionary.data.ai.AiExplanation
 import dev.moritomo.dictionary.data.database.UserDictionaryEntity
 import dev.moritomo.dictionary.data.dictionary.PackState
 import dev.moritomo.dictionary.data.settings.GitHubConfig
@@ -53,9 +52,9 @@ class MainViewModel(
         private set
     var selectedKanji by mutableStateOf<Map<String, KanjiInfo>>(emptyMap())
         private set
-    var aiExplanation by mutableStateOf<AiExplanation?>(null)
+    var aiSearchEntry by mutableStateOf<DictionaryEntry?>(null)
         private set
-    var isAiLoading by mutableStateOf(false)
+    var isAiSearchLoading by mutableStateOf(false)
         private set
     var isBusy by mutableStateOf(false)
         private set
@@ -66,7 +65,7 @@ class MainViewModel(
 
     fun updateSearchQuery(value: String) {
         searchQuery = value
-        aiExplanation = null
+        aiSearchEntry = null
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             delay(220)
@@ -85,22 +84,27 @@ class MainViewModel(
     }
 
     fun openEntry(id: String) {
+        if (id.startsWith("ai:")) {
+            val aiEntry = aiSearchEntry?.takeIf { it.id == id }
+            if (aiEntry == null) {
+                message = "AI 查询结果已失效，请重新查询"
+                return
+            }
+            viewModelScope.launch {
+                selectedEntry = aiEntry
+                selectedKanji = loadKanji(aiEntry.headword)
+                container.vocabularyRepository.recordSearch(searchQuery)
+            }
+            return
+        }
         viewModelScope.launch {
             isSearching = true
             selectedEntry = null
             selectedKanji = emptyMap()
             try {
                 selectedEntry = container.dictionaryRepository.getEntry(id)
-                selectedKanji = selectedEntry?.headword
-                    ?.toSet()
-                    ?.mapNotNull { character ->
-                        container.dictionaryRepository.getKanji(character.toString())
-                            ?.let { character.toString() to it }
-                    }
-                    ?.toMap()
-                    .orEmpty()
+                selectedKanji = loadKanji(selectedEntry?.headword.orEmpty())
                 container.vocabularyRepository.recordSearch(searchQuery)
-                aiExplanation = null
             } catch (error: Throwable) {
                 message = error.message ?: "无法加载词条"
             } finally {
@@ -125,44 +129,21 @@ class MainViewModel(
         }
     }
 
-    fun explainCurrent() {
-        val entry = selectedEntry
-        viewModelScope.launch {
-            isAiLoading = true
-            try {
-                aiExplanation = container.aiRepository.explain(
-                    query = searchQuery.ifBlank { entry?.headword.orEmpty() },
-                    entry = entry,
-                )
-            } catch (error: Throwable) {
-                message = error.message ?: "AI 查词失败"
-            } finally {
-                isAiLoading = false
-            }
+    fun runAiSearch() {
+        val query = searchQuery.trim()
+        if (query.isBlank()) {
+            message = "请先输入要查询的词"
+            return
         }
-    }
-
-    fun saveAiToVocabulary() {
-        val entry = selectedEntry ?: return
-        val explanation = aiExplanation ?: return
         viewModelScope.launch {
-            isBusy = true
+            aiSearchEntry = null
+            isAiSearchLoading = true
             try {
-                val existing = vocabulary.value.firstOrNull {
-                    it.sourceEntryId == entry.id || (it.headword == entry.headword && it.reading == entry.reading)
-                }
-                val record = existing ?: container.vocabularyRepository.addFromEntry(entry)
-                container.vocabularyRepository.saveAiExplanation(
-                    id = record.id,
-                    content = explanation.content,
-                    model = explanation.model,
-                )
-                container.syncScheduler.syncSoon()
-                message = "AI 解释已保存到生词本"
+                aiSearchEntry = container.aiRepository.explain(query = query).entry
             } catch (error: Throwable) {
-                message = error.message ?: "保存 AI 解释失败"
+                message = error.message ?: "AI 查询失败"
             } finally {
-                isBusy = false
+                isAiSearchLoading = false
             }
         }
     }
@@ -355,6 +336,7 @@ class MainViewModel(
         val query = rawQuery.trim()
         if (query.isEmpty()) {
             searchResults = emptyList()
+            aiSearchEntry = null
             return
         }
         isSearching = true
@@ -366,6 +348,12 @@ class MainViewModel(
             isSearching = false
         }
     }
+
+    private suspend fun loadKanji(headword: String): Map<String, KanjiInfo> =
+        headword.toSet().mapNotNull { character ->
+            container.dictionaryRepository.getKanji(character.toString())
+                ?.let { character.toString() to it }
+        }.toMap()
 
     companion object {
         fun factory(application: MoriTomoApplication): ViewModelProvider.Factory =

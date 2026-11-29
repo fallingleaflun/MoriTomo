@@ -9,6 +9,7 @@ import dev.moritomo.dictionary.data.settings.SettingsRepository
 import dev.moritomo.dictionary.data.sync.HybridClock
 import dev.moritomo.dictionary.domain.model.DictionaryEntry
 import dev.moritomo.dictionary.domain.model.VocabularyRecord
+import dev.moritomo.dictionary.domain.model.VocabularyNote
 import dev.moritomo.dictionary.domain.model.VocabularySense
 import dev.moritomo.dictionary.domain.model.VocabularySnapshot
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +29,10 @@ private data class StoredSnapshot(
     val partsOfSpeech: List<String>,
     val senses: List<StoredSense>,
     val examples: List<String>,
+    val notes: List<StoredNote> = emptyList(),
+    val relations: List<String> = emptyList(),
+    val isAiGenerated: Boolean = false,
+    val aiModel: String? = null,
 )
 
 @Serializable
@@ -35,6 +40,15 @@ private data class StoredSense(
     val source: String,
     val language: String,
     val definition: String,
+    val secondaryLanguage: String? = null,
+    val secondaryDefinition: String? = null,
+)
+
+@Serializable
+private data class StoredNote(
+    val label: String,
+    val content: String,
+    val source: String,
 )
 
 @Serializable
@@ -87,9 +101,21 @@ class VocabularyRepository(
                         source = it.source,
                         language = it.language,
                         definition = it.definition,
+                        secondaryLanguage = it.secondaryLanguage,
+                        secondaryDefinition = it.secondaryDefinition,
                     )
                 },
                 examples = entry.examples.take(5).map { it.japanese },
+                notes = entry.notes.map {
+                    VocabularyNote(
+                        label = it.label,
+                        content = it.content,
+                        source = it.source,
+                    )
+                },
+                relations = entry.relations,
+                isAiGenerated = entry.isAiGenerated,
+                aiModel = entry.aiModel,
             )
             val entity = VocabularyEntity(
                 id = UUID.randomUUID().toString(),
@@ -329,15 +355,39 @@ class VocabularyRepository(
         headword = headword,
         reading = reading,
         partsOfSpeech = partsOfSpeech,
-        senses = senses.map { StoredSense(it.source, it.language, it.definition) },
+        senses = senses.map {
+            StoredSense(
+                source = it.source,
+                language = it.language,
+                definition = it.definition,
+                secondaryLanguage = it.secondaryLanguage,
+                secondaryDefinition = it.secondaryDefinition,
+            )
+        },
         examples = examples,
+        notes = notes.map { StoredNote(it.label, it.content, it.source) },
+        relations = relations,
+        isAiGenerated = isAiGenerated,
+        aiModel = aiModel,
     )
 
     private fun StoredSnapshot.toDomain() = VocabularySnapshot(
         headword = headword,
         reading = reading,
         partsOfSpeech = partsOfSpeech,
-        senses = senses.map { VocabularySense(it.source, it.language, it.definition) },
+        senses = senses.map {
+            VocabularySense(
+                source = it.source,
+                language = it.language,
+                definition = it.definition,
+                secondaryLanguage = it.secondaryLanguage,
+                secondaryDefinition = it.secondaryDefinition,
+            )
+        },
         examples = examples,
+        notes = notes.map { VocabularyNote(it.label, it.content, it.source) },
+        relations = relations,
+        isAiGenerated = isAiGenerated,
+        aiModel = aiModel,
     )
 }

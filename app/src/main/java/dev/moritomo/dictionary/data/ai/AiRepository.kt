@@ -44,38 +44,47 @@ class AiRepository(
                     PROMPT_VERSION,
                     config.baseUrl,
                     config.model,
-                    config.language,
                     cleanQuery,
                     entry?.id.orEmpty(),
                     prompt.localContext,
                 ).joinToString("|"),
             )
             cacheDao.get(cacheKey)?.let { cached ->
+                val entry = AiResponseParser.parse(
+                    query = cleanQuery,
+                    rawResponse = cached.content,
+                    model = cached.model,
+                    cacheKey = cacheKey,
+                )
                 return@withContext AiExplanation(
                     query = cleanQuery,
-                    content = cached.content,
+                    entry = entry,
                     model = cached.model,
-                    language = cached.language,
                     cached = true,
                     createdAt = cached.createdAt,
                 )
             }
             val response = request(config, prompt.system, prompt.user, MASTER_MAX_TOKENS)
+            val entry = AiResponseParser.parse(
+                query = cleanQuery,
+                rawResponse = response,
+                model = config.model,
+                cacheKey = cacheKey,
+            )
             val now = System.currentTimeMillis()
             cacheDao.upsert(
                 AiCacheEntity(
                     cacheKey = cacheKey,
                     content = response,
                     model = config.model,
-                    language = config.language,
+                    language = "bilingual",
                     createdAt = now,
                 ),
             )
             AiExplanation(
                 query = cleanQuery,
-                content = response,
+                entry = entry,
                 model = config.model,
-                language = config.language,
                 cached = false,
                 createdAt = now,
             )
@@ -84,7 +93,7 @@ class AiRepository(
     suspend fun testConnection(config: LlmConfig): String = withContext(Dispatchers.IO) {
         ensureConfigured(config)
         request(
-            config = config.copy(language = "ja"),
+            config = config,
             system = "簡潔に返答してください。",
             user = "接続テストです。「接続OK」とだけ返してください。",
             maxTokens = 24,
@@ -153,15 +162,11 @@ class AiRepository(
             val results = dictionaryRepository.search(query, 5)
             results.joinToString("\n") { "${it.headword}（${it.reading}）: ${it.preview}" }
         }
-        val languageInstruction = when (config.language) {
-            "zh" -> "回答は中国語で行ってください。日本語の語彙や例文は必要に応じて残してください。"
-            else -> "回答は natural な日本語で行ってください。中国語は使わないでください。"
-        }
         val system = buildString {
             appendLine("あなたは日本語辞書の編集者です。学習者に正確で読みやすい語義解説を提供します。")
             appendLine("ローカル辞書の候補を最優先し、確認できない語源・読み・引用を捏造しないでください。")
             appendLine("AI自身の説明と辞書由来の情報を混同しないでください。不明点は不明と書いてください。")
-            appendLine(languageInstruction)
+            appendLine("語義と説明は必ず日本語と中国語の両方を返してください。どちらも省略しないでください。")
             if (config.systemPrompt.isNotBlank()) appendLine(config.systemPrompt.trim())
         }
         val user = buildString {
@@ -170,14 +175,36 @@ class AiRepository(
             appendLine("ローカル辞書候補:")
             appendLine(context.ifBlank { "該当するローカル候補はありません。" })
             appendLine()
-            appendLine("必ず次の見出しを使ってください：")
-            appendLine("【要点】")
-            appendLine("【語義】")
-            appendLine("【使い方】")
-            appendLine("【例文】")
-            appendLine("【類義語との違い】")
-            appendLine("【注意】")
-            appendLine("情報が不足している見出しには「不明」と記載してください。")
+            appendLine("次のキーを持つ JSON オブジェクトだけを返してください。Markdown や説明文は禁止です。")
+            appendLine(
+                """
+                {
+                  "headword": "見出し語",
+                  "reading": "読み。不明なら空文字",
+                  "partsOfSpeech": ["品詞"],
+                  "senses": [
+                    {
+                      "definitionJa": "日本語の語義",
+                      "definitionZh": "对应的中文释义",
+                      "tags": ["補足ラベル"]
+                    }
+                  ],
+                  "examples": [
+                    {"japanese": "日本語の例文", "translation": "例文的中文翻译"}
+                  ],
+                  "notes": [
+                    {
+                      "labelJa": "使い方",
+                      "labelZh": "用法",
+                      "contentJa": "日本語での説明",
+                      "contentZh": "对应的中文说明"
+                    }
+                  ],
+                  "relations": ["関連語"]
+                }
+                """.trimIndent(),
+            )
+            appendLine("senses は最低1件必要です。definitionJa と definitionZh は両方必須です。")
         }
         return Prompt(system = system, user = user, localContext = context)
     }
@@ -218,7 +245,7 @@ class AiRepository(
     )
 
     private companion object {
-        const val PROMPT_VERSION = "moritomo-ai-ja-v1"
-        const val MASTER_MAX_TOKENS = 2200
+        const val PROMPT_VERSION = "moritomo-ai-bilingual-v3"
+        const val MASTER_MAX_TOKENS = 2600
     }
 }

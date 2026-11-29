@@ -32,6 +32,7 @@ import androidx.navigation.compose.rememberNavController
 import dev.moritomo.dictionary.ui.screens.EntryDetailScreen
 import dev.moritomo.dictionary.ui.screens.SearchScreen
 import dev.moritomo.dictionary.ui.screens.SettingsScreen
+import dev.moritomo.dictionary.ui.screens.VocabularyDetailScreen
 import dev.moritomo.dictionary.ui.screens.VocabularyScreen
 
 private data class MainDestination(
@@ -95,13 +96,23 @@ fun MoriTomoApp(viewModel: MainViewModel) {
                     )
                 }
                 composable("vocabulary") {
-                    VocabularyScreen(viewModel)
+                    VocabularyScreen(
+                        viewModel = viewModel,
+                        onOpenRecord = { navController.navigate("vocabulary/$it") },
+                    )
                 }
                 composable("settings") {
                     SettingsScreen(viewModel)
                 }
                 composable("entry/{id}") { entry ->
                     EntryDetailScreen(
+                        viewModel = viewModel,
+                        id = entry.arguments?.getString("id").orEmpty(),
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable("vocabulary/{id}") { entry ->
+                    VocabularyDetailScreen(
                         viewModel = viewModel,
                         id = entry.arguments?.getString("id").orEmpty(),
                         onBack = { navController.popBackStack() },

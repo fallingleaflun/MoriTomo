@@ -8,10 +8,20 @@ data class DictionaryEntry(
     val partsOfSpeech: List<String>,
     val senses: List<DictionarySense>,
     val examples: List<DictionaryExample>,
+    val notes: List<DictionaryNote> = emptyList(),
+    val relations: List<String> = emptyList(),
+    val isAiGenerated: Boolean = false,
+    val aiModel: String? = null,
 ) {
     val japaneseSenses: List<DictionarySense>
         get() = senses.filter { it.language == "ja" }
 }
+
+data class DictionaryNote(
+    val label: String,
+    val content: String,
+    val source: String,
+)
 
 data class DictionarySense(
     val id: String,
@@ -19,6 +29,8 @@ data class DictionarySense(
     val language: String,
     val definition: String,
     val tags: List<String>,
+    val secondaryLanguage: String? = null,
+    val secondaryDefinition: String? = null,
 )
 
 data class DictionaryExample(

@@ -25,7 +25,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import dev.moritomo.dictionary.BuildConfig
 import dev.moritomo.dictionary.data.dictionary.PackState
 import dev.moritomo.dictionary.data.settings.AppSettings
 import dev.moritomo.dictionary.data.settings.GitHubConfig
@@ -84,7 +84,6 @@ fun SettingsScreen(viewModel: MainViewModel) {
     var llmModel by remember { mutableStateOf("") }
     var llmKey by remember { mutableStateOf("") }
     var llmHeaders by remember { mutableStateOf("") }
-    var llmLanguage by remember { mutableStateOf("ja") }
     var llmSystemPrompt by remember { mutableStateOf("") }
     var githubOwner by remember { mutableStateOf("") }
     var githubRepo by remember { mutableStateOf("") }
@@ -99,7 +98,6 @@ fun SettingsScreen(viewModel: MainViewModel) {
             llmBaseUrl = value.llmBaseUrl
             llmModel = value.llmModel
             llmHeaders = value.llmHeadersJson
-            llmLanguage = value.llmLanguage
             llmSystemPrompt = value.llmSystemPrompt
             githubOwner = value.githubOwner
             githubRepo = value.githubRepo
@@ -215,19 +213,6 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = llmLanguage == "ja",
-                            onClick = { llmLanguage = "ja" },
-                            label = { Text("日语解释") },
-                        )
-                        FilterChip(
-                            selected = llmLanguage == "zh",
-                            onClick = { llmLanguage = "zh" },
-                            label = { Text("中文解释") },
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = llmSystemPrompt,
                         onValueChange = { llmSystemPrompt = it },
@@ -245,7 +230,6 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                         model = llmModel,
                                         apiKey = llmKey,
                                         headersJson = llmHeaders,
-                                        language = llmLanguage,
                                         systemPrompt = llmSystemPrompt,
                                     ),
                                 )
@@ -260,7 +244,6 @@ fun SettingsScreen(viewModel: MainViewModel) {
                                         model = llmModel,
                                         apiKey = llmKey,
                                         headersJson = llmHeaders,
-                                        language = llmLanguage,
                                         systemPrompt = llmSystemPrompt,
                                     ),
                                 )
@@ -366,7 +349,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "MoriTomo 0.1.0 · Personal-first offline Japanese dictionary",
+                        "MoriTomo ${BuildConfig.VERSION_NAME} · Personal-first offline Japanese dictionary",
                         fontWeight = FontWeight.Medium,
                     )
                     Spacer(Modifier.height(8.dp))

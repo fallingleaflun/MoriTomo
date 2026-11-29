@@ -21,11 +21,23 @@ data class VocabularySnapshot(
     val partsOfSpeech: List<String>,
     val senses: List<VocabularySense>,
     val examples: List<String>,
+    val notes: List<VocabularyNote> = emptyList(),
+    val relations: List<String> = emptyList(),
+    val isAiGenerated: Boolean = false,
+    val aiModel: String? = null,
 )
 
 data class VocabularySense(
     val source: String,
     val language: String,
     val definition: String,
+    val secondaryLanguage: String? = null,
+    val secondaryDefinition: String? = null,
+)
+
+data class VocabularyNote(
+    val label: String,
+    val content: String,
+    val source: String,
 )
 

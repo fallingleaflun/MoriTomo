@@ -19,11 +19,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.moritomo.dictionary.domain.model.EntrySummary
+import dev.moritomo.dictionary.domain.model.DictionaryEntry
 import dev.moritomo.dictionary.ui.MainViewModel
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -88,6 +91,23 @@ fun SearchScreen(
                     },
                 ),
             )
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(
+                onClick = viewModel::runAiSearch,
+                enabled = viewModel.searchQuery.isNotBlank() && !viewModel.isAiSearchLoading,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (viewModel.isAiSearchLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                }
+                Spacer(Modifier.size(8.dp))
+                Text(if (viewModel.isAiSearchLoading) "AI 查询中…" else "AI 查询")
+            }
         }
 
         when {
@@ -102,18 +122,32 @@ fun SearchScreen(
                     Text("正在检索词典…")
                 }
             }
-            viewModel.searchResults.isNotEmpty() -> {
+            viewModel.aiSearchEntry != null || viewModel.searchResults.isNotEmpty() -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item {
-                        Text(
-                            "${viewModel.searchResults.size} 个结果",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    viewModel.aiSearchEntry?.let { aiEntry ->
+                        item(key = "ai-heading") {
+                            Text(
+                                "AI 查询结果",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                        item(key = "ai-result") {
+                            AiSearchResultCard(aiEntry) { onOpenEntry(aiEntry.id) }
+                        }
+                    }
+                    if (viewModel.searchResults.isNotEmpty()) {
+                        item {
+                            Text(
+                                "词典结果 · ${viewModel.searchResults.size}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     items(viewModel.searchResults, key = { it.id }) { result ->
                         SearchResultCard(result) { onOpenEntry(result.id) }
@@ -158,6 +192,79 @@ fun SearchScreen(
                     title = "从一个词开始",
                     detail = "例如：食べる、美しい、日本語、ことば",
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiSearchResultCard(entry: DictionaryEntry, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary,
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    "AI 生成",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    entry.aiModel.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    entry.headword,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (entry.reading.isNotBlank()) {
+                    Spacer(Modifier.size(10.dp))
+                    Text(
+                        entry.reading,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+            }
+            entry.senses.firstOrNull()?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "日本語",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    it.definition,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                )
+                it.secondaryDefinition?.takeIf { secondary -> secondary.isNotBlank() }?.let { secondary ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "中文",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        secondary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                    )
+                }
             }
         }
     }

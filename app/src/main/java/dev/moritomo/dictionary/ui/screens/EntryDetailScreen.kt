@@ -17,34 +17,28 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.moritomo.dictionary.domain.model.DictionaryEntry
+import dev.moritomo.dictionary.domain.model.DictionaryNote
 import dev.moritomo.dictionary.domain.model.DictionarySense
 import dev.moritomo.dictionary.domain.model.KanjiInfo
 import dev.moritomo.dictionary.ui.MainViewModel
@@ -56,7 +50,6 @@ fun EntryDetailScreen(
     id: String,
     onBack: () -> Unit,
 ) {
-    val packState by viewModel.packState.collectAsState()
     LaunchedEffect(id) { viewModel.openEntry(id) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -92,39 +85,42 @@ fun EntryDetailScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                EntryHeader(entry)
+                DictionaryEntryHeader(entry)
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = viewModel::addCurrentToVocabulary,
-                        enabled = !viewModel.isBusy,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Default.BookmarkAdd, contentDescription = null)
-                        Spacer(Modifier.size(8.dp))
-                        Text("加入生词本")
-                    }
-                    FilledTonalButton(
-                        onClick = viewModel::explainCurrent,
-                        enabled = !viewModel.isAiLoading,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (viewModel.isAiLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                        }
-                        Spacer(Modifier.size(8.dp))
-                        Text(if (viewModel.isAiLoading) "生成中" else "AI 解释")
-                    }
+                Button(
+                    onClick = viewModel::addCurrentToVocabulary,
+                    enabled = !viewModel.isBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.BookmarkAdd, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("加入生词本")
                 }
             }
 
             val groupedSenses = entry.senses.groupBy { it.source }
             groupedSenses.forEach { (source, senses) ->
                 item(key = "source:$source") {
-                    SenseSection(source, senses)
+                    DictionarySenseSection(source, senses)
+                }
+            }
+
+            if (entry.notes.isNotEmpty()) {
+                item {
+                    Text("补充说明", style = MaterialTheme.typography.titleMedium)
+                }
+                item {
+                    DictionaryNotesSection(entry.notes)
+                }
+            }
+
+            if (entry.relations.isNotEmpty()) {
+                item {
+                    Text("关联词", style = MaterialTheme.typography.titleMedium)
+                }
+                item {
+                    DictionaryRelationsSection(entry.relations)
                 }
             }
 
@@ -156,58 +152,17 @@ fun EntryDetailScreen(
                     Text("汉字", style = MaterialTheme.typography.titleMedium)
                 }
                 items(viewModel.selectedKanji.values.toList(), key = { it.literal }) { kanji ->
-                    KanjiCard(kanji)
-                }
-            }
-
-            viewModel.aiExplanation?.let { explanation ->
-                item {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        ),
-                    ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                                Spacer(Modifier.size(8.dp))
-                                Text("AI 生成解释", style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.weight(1f))
-                                Text(
-                                    explanation.model,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
-                                )
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            SelectionContainer {
-                                Text(
-                                    explanation.content,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
-                            }
-                            Spacer(Modifier.height(14.dp))
-                            OutlinedButton(
-                                onClick = viewModel::saveAiToVocabulary,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(Icons.Default.Save, contentDescription = null)
-                                Spacer(Modifier.size(8.dp))
-                                Text("保存到生词本")
-                            }
-                        }
-                    }
+                    DictionaryKanjiCard(kanji)
                 }
             }
 
             item {
                 HorizontalDivider()
                 Text(
-                    text = when {
-                        (packState as? dev.moritomo.dictionary.data.dictionary.PackState.Ready)
-                            ?.pack?.info?.isSeed == true ->
-                            "提示：当前使用内置演示词典。完整词典包含 11 万词条，可从设置页导入。"
-                        else -> "释义来自本地开放词典；AI 内容为生成结果，不应视为原词典原文。"
+                    text = if (entry.isAiGenerated) {
+                        "此词条由 AI 结构化生成，可能与权威词典存在差异。"
+                    } else {
+                        "释义来自本地开放词典；AI 内容为生成结果，不应视为原词典原文。"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -219,7 +174,7 @@ fun EntryDetailScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EntryHeader(entry: DictionaryEntry) {
+internal fun DictionaryEntryHeader(entry: DictionaryEntry) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -237,9 +192,16 @@ private fun EntryHeader(entry: DictionaryEntry) {
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
             )
-            if (entry.partsOfSpeech.isNotEmpty() || entry.isCommon) {
+            if (entry.partsOfSpeech.isNotEmpty() || entry.isCommon || entry.isAiGenerated) {
                 Spacer(Modifier.height(12.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (entry.isAiGenerated) {
+                        AssistChip(
+                            onClick = {},
+                            label = { Text("AI 生成 · ${entry.aiModel.orEmpty()}") },
+                            leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                        )
+                    }
                     if (entry.isCommon) {
                         AssistChip(onClick = {}, label = { Text("常用") })
                     }
@@ -253,7 +215,7 @@ private fun EntryHeader(entry: DictionaryEntry) {
 }
 
 @Composable
-private fun SenseSection(source: String, senses: List<DictionarySense>) {
+internal fun DictionarySenseSection(source: String, senses: List<DictionarySense>) {
     Card {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(source, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -271,11 +233,31 @@ private fun SenseSection(source: String, senses: List<DictionarySense>) {
                             Text(sense.definition, style = MaterialTheme.typography.bodyLarge)
                         }
                         if (sense.language != "ja") {
+                            val languageLabel = when (sense.language) {
+                                "en" -> "英语"
+                                "zh" -> "中文"
+                                else -> sense.language
+                            }
                             Text(
-                                "参考语言：${if (sense.language == "en") "英语" else sense.language}",
+                                "参考语言：$languageLabel",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                        sense.secondaryDefinition?.takeIf { it.isNotBlank() }?.let { secondary ->
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                when (sense.secondaryLanguage) {
+                                    "zh" -> "中文"
+                                    "en" -> "英语"
+                                    else -> sense.secondaryLanguage.orEmpty()
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            SelectionContainer {
+                                Text(secondary, style = MaterialTheme.typography.bodyLarge)
+                            }
                         }
                     }
                 }
@@ -286,7 +268,7 @@ private fun SenseSection(source: String, senses: List<DictionarySense>) {
 }
 
 @Composable
-private fun KanjiCard(kanji: KanjiInfo) {
+internal fun DictionaryKanjiCard(kanji: KanjiInfo) {
     Card {
         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -324,6 +306,35 @@ private fun KanjiCard(kanji: KanjiInfo) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun DictionaryNotesSection(notes: List<DictionaryNote>) {
+    Card {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            notes.forEach { note ->
+                if (note.label.isNotBlank()) {
+                    Text(note.label, style = MaterialTheme.typography.titleSmall)
+                }
+                SelectionContainer {
+                    Text(note.content, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DictionaryRelationsSection(relations: List<String>) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        relations.distinct().forEach { relation ->
+            AssistChip(onClick = {}, label = { Text(relation) })
         }
     }
 }

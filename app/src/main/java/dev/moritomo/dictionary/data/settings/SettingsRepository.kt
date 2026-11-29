@@ -18,7 +18,6 @@ data class LlmConfig(
     val model: String,
     val apiKey: String,
     val headersJson: String,
-    val language: String,
     val systemPrompt: String,
 ) {
     val isConfigured: Boolean
@@ -38,7 +37,6 @@ data class GitHubConfig(
 data class AppSettings(
     val llmBaseUrl: String,
     val llmModel: String,
-    val llmLanguage: String,
     val llmSystemPrompt: String,
     val llmHeadersJson: String,
     val llmHasKey: Boolean,
@@ -57,7 +55,6 @@ class SettingsRepository(
         AppSettings(
             llmBaseUrl = preferences[LLM_BASE_URL].orEmpty(),
             llmModel = preferences[LLM_MODEL].orEmpty(),
-            llmLanguage = preferences[LLM_LANGUAGE] ?: "ja",
             llmSystemPrompt = preferences[LLM_SYSTEM_PROMPT].orEmpty(),
             llmHeadersJson = preferences[LLM_HEADERS].orEmpty(),
             llmHasKey = !preferences[LLM_KEY].isNullOrBlank(),
@@ -77,7 +74,6 @@ class SettingsRepository(
             model = preferences[LLM_MODEL].orEmpty(),
             apiKey = encryptedKey?.let(secretStore::decrypt).orEmpty(),
             headersJson = preferences[LLM_HEADERS].orEmpty(),
-            language = preferences[LLM_LANGUAGE] ?: "ja",
             systemPrompt = preferences[LLM_SYSTEM_PROMPT].orEmpty(),
         )
     }
@@ -86,7 +82,6 @@ class SettingsRepository(
         context.settingsDataStore.edit { preferences ->
             preferences[LLM_BASE_URL] = normalizeBaseUrl(config.baseUrl)
             preferences[LLM_MODEL] = config.model.trim()
-            preferences[LLM_LANGUAGE] = config.language
             preferences[LLM_SYSTEM_PROMPT] = config.systemPrompt.trim()
             preferences[LLM_HEADERS] = config.headersJson.trim()
             if (config.apiKey.isNotBlank()) {
@@ -148,7 +143,6 @@ class SettingsRepository(
         val LLM_MODEL = stringPreferencesKey("llm_model")
         val LLM_KEY = stringPreferencesKey("llm_key_cipher")
         val LLM_HEADERS = stringPreferencesKey("llm_headers")
-        val LLM_LANGUAGE = stringPreferencesKey("llm_language")
         val LLM_SYSTEM_PROMPT = stringPreferencesKey("llm_system_prompt")
         val GITHUB_OWNER = stringPreferencesKey("github_owner")
         val GITHUB_REPO = stringPreferencesKey("github_repo")

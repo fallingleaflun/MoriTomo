@@ -1,6 +1,7 @@
 package dev.moritomo.dictionary.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +41,7 @@ import dev.moritomo.dictionary.ui.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VocabularyScreen(viewModel: MainViewModel) {
+fun VocabularyScreen(viewModel: MainViewModel, onOpenRecord: (String) -> Unit) {
     val records by viewModel.vocabulary.collectAsState()
     var editing by remember { mutableStateOf<VocabularyRecord?>(null) }
     var deleting by remember { mutableStateOf<VocabularyRecord?>(null) }
@@ -76,6 +77,7 @@ fun VocabularyScreen(viewModel: MainViewModel) {
                 items(records, key = { it.id }) { record ->
                     VocabularyCard(
                         record = record,
+                        onClick = { onOpenRecord(record.id) },
                         onEdit = { editing = record },
                         onDelete = { deleting = record },
                     )
@@ -117,10 +119,11 @@ fun VocabularyScreen(viewModel: MainViewModel) {
 @Composable
 private fun VocabularyCard(
     record: VocabularyRecord,
+    onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -190,7 +193,7 @@ private fun VocabularyCard(
 }
 
 @Composable
-private fun EditVocabularyDialog(
+internal fun EditVocabularyDialog(
     record: VocabularyRecord,
     onDismiss: () -> Unit,
     onSave: (String, List<String>) -> Unit,
