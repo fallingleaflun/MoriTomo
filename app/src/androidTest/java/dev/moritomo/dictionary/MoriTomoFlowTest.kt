@@ -5,6 +5,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.moritomo.dictionary.data.dictionary.Deinflector
+import dev.moritomo.dictionary.quicklookup.QuickLookupActivity
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.runBlocking
@@ -18,6 +19,16 @@ class MoriTomoFlowTest {
     @Test
     fun launchesActivityWithBundledDictionary() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            scenario.onActivity { activity ->
+                assertTrue(!activity.isFinishing)
+            }
+        }
+    }
+
+    @Test
+    fun launchesQuickLookupOverlay() {
+        ActivityScenario.launch(QuickLookupActivity::class.java).use { scenario ->
             scenario.moveToState(Lifecycle.State.RESUMED)
             scenario.onActivity { activity ->
                 assertTrue(!activity.isFinishing)

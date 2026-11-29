@@ -124,6 +124,11 @@ class MainViewModel(
         }
     }
 
+    fun clearSelectedEntry() {
+        selectedEntry = null
+        selectedKanji = emptyMap()
+    }
+
     fun addCurrentToVocabulary() {
         val entry = selectedEntry ?: return
         val existing = vocabulary.value.firstOrNull {

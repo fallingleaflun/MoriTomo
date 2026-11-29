@@ -1,5 +1,10 @@
 package dev.moritomo.dictionary.ui.screens
 
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.moritomo.dictionary.BuildConfig
+import dev.moritomo.dictionary.R
+import dev.moritomo.dictionary.quicklookup.LookupTileService
 import dev.moritomo.dictionary.data.dictionary.PackState
 import dev.moritomo.dictionary.data.settings.AppSettings
 import dev.moritomo.dictionary.data.settings.GitHubConfig
@@ -349,6 +356,40 @@ fun SettingsScreen(viewModel: MainViewModel) {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
+                }
+            }
+            item {
+                SettingsCard(title = "通知栏快捷查词") {
+                    Text(
+                        "在快捷设置中添加“MoriTomo 查词”磁贴。下拉通知栏点击后可查词，右侧 AI 按钮用于发起 AI 查询。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= 33) {
+                                val statusBarManager = context.getSystemService(StatusBarManager::class.java)
+                                statusBarManager?.requestAddTileService(
+                                    ComponentName(context, LookupTileService::class.java),
+                                    "MoriTomo 查词",
+                                    Icon.createWithResource(context, R.drawable.ic_quick_lookup),
+                                    context.mainExecutor,
+                                ) { _ ->
+                                    Toast.makeText(context, "已请求添加查词磁贴", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "请在快捷设置中手动添加 MoriTomo 查词",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("添加到快捷设置")
+                    }
                 }
             }
             item {
